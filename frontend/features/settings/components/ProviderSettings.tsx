@@ -5,6 +5,7 @@ import { Popover } from "@base-ui/react/popover";
 import { CircleHelp, Save } from "lucide-react";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SettingsState } from "@/features/settings/hooks/use-settings";
 import { getProviderData, type Provider } from "@/lib/affiliate-providers";
@@ -117,8 +118,7 @@ export function ProviderSettings({
                   {field.label}
                   {field.required ? " *" : ""}
                 </span>
-                <input
-                  className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+                <Input
                   type={
                     /secret|cookie|token|app_key/.test(field.key)
                       ? "password"

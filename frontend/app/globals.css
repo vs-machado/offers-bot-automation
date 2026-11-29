@@ -5,9 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --spacing-workspace-header: 3.25rem;
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-geist-sans);
+  --font-heading: var(--font-inter);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -88,8 +89,7 @@
   --overlay: rgb(9 9 11 / 28%);
   --telegram: #26a5e4;
   --whatsapp: #25d366;
-  --brand-on-fill: #09151b;
-  --store-logo-surface: #fff;
+  --brand-on-fill: #fff;
   --panel-duration: 280ms;
   --panel-easing: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -135,6 +135,22 @@
 }
 
 @layer components {
+  .form-control {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--field) 55%, var(--hover));
+    color: var(--foreground);
+    outline: none;
+  }
+  .form-control:focus-visible, .form-control[aria-expanded="true"] {
+    border-color: var(--success);
+    outline: 1px solid var(--success);
+    outline-offset: 0;
+  }
+  .form-control:disabled { opacity: 0.55; }
+
   .panel-backdrop {
     position: fixed;
     inset: 0;

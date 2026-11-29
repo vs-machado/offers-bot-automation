@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input, Textarea } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import { useWhatsAppWebsite } from "@/features/whatsapp/hooks/use-whatsapp-website";
 import type { WhatsAppConnectionSummary } from "@/features/whatsapp/types";
 
@@ -14,7 +16,6 @@ export function WhatsAppWebsite({ connections }: { connections: WhatsAppConnecti
   const groups = site.destinations.filter((row) => row.connection_id === connection?.id || (connection?.is_default && row.connection_id === null));
   const eligibleGroups = groups.filter((row) => row.enabled);
   const selectedRecoveryId = recoveryId || (eligibleGroups[0] ? String(eligibleGroups[0].id) : "");
-  const inputClass = "h-11 w-full rounded-lg border bg-background px-3";
 
   return <section aria-label="Site e rotação automática de grupos" className="space-y-4 rounded-xl border p-4">
     <h3 className="font-semibold">Site e rotação automática de grupos</h3>
@@ -25,32 +26,28 @@ export function WhatsAppWebsite({ connections }: { connections: WhatsAppConnecti
     {draft ? <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void site.save(); }}>
       <fieldset disabled={site.isBusy} className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-2 text-sm font-medium">URL do site
-          <input className={inputClass} type="url" maxLength={255} placeholder="https://seu-projeto.pages.dev" value={draft.website_url} onChange={(event) => site.change("website_url", event.target.value)} />
+          <Input type="url" maxLength={255} placeholder="https://seu-projeto.pages.dev" value={draft.website_url} onChange={(event) => site.change("website_url", event.target.value)} />
         </label>
-        <label className="space-y-2 text-sm font-medium">Conta responsável pelo site
-          <select className={inputClass} value={draft.connection_id ?? ""} onChange={(event) => site.change("connection_id", event.target.value ? Number(event.target.value) : null)}>
-            <option value="">Selecione uma conta</option>
-            {connections.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
-          </select>
-        </label>
-        <label className="space-y-2 text-sm font-medium">Grupo modelo (opcional)
-          <select className={inputClass} value={draft.template_destination_id ?? ""} onChange={(event) => site.selectTemplate(event.target.value ? Number(event.target.value) : null)}>
-            <option value="">Criar com nome e descrição abaixo</option>
-            {groups.map((row) => <option key={row.id} value={row.id}>{row.title || row.chat_id}</option>)}
-          </select>
+        <div className="space-y-2 text-sm font-medium">
+          <label htmlFor="website-account">Conta responsável pelo site</label>
+          <SelectField id="website-account" disabled={site.isBusy} value={String(draft.connection_id ?? "")} onValueChange={(value) => site.change("connection_id", value ? Number(value) : null)} options={[{ value: "", label: "Selecione uma conta" }, ...connections.map((row) => ({ value: String(row.id), label: row.name }))]} />
+        </div>
+        <div className="space-y-2 text-sm font-medium">
+          <label htmlFor="website-template">Grupo modelo (opcional)</label>
+          <SelectField id="website-template" disabled={site.isBusy} value={String(draft.template_destination_id ?? "")} onValueChange={(value) => site.selectTemplate(value ? Number(value) : null)} options={[{ value: "", label: "Criar com nome e descrição abaixo" }, ...groups.map((row) => ({ value: String(row.id), label: row.title || row.chat_id }))]} />
           <span className="text-xs font-normal text-muted-foreground">Ao escolher, preenche o nome padrão dos próximos grupos.</span>
-        </label>
+        </div>
         <label className="space-y-2 text-sm font-medium">Nome padrão dos grupos
-          <input className={inputClass} required maxLength={90} value={draft.group_name} onChange={(event) => site.change("group_name", event.target.value)} />
+          <Input required maxLength={90} value={draft.group_name} onChange={(event) => site.change("group_name", event.target.value)} />
         </label>
         <label className="space-y-2 text-sm font-medium">Limite operacional de entrada
-          <input className={inputClass} type="number" required min={2} max={1024} value={draft.entry_limit} onChange={(event) => site.change("entry_limit", event.target.valueAsNumber)} />
+          <Input type="number" required min={2} max={1024} value={draft.entry_limit} onChange={(event) => site.change("entry_limit", event.target.valueAsNumber)} />
         </label>
         <label className="space-y-2 text-sm font-medium">Margem abaixo da capacidade informada pelo WhatsApp
-          <input className={inputClass} type="number" required min={1} max={1022} value={draft.safety_margin} onChange={(event) => site.change("safety_margin", event.target.valueAsNumber)} />
+          <Input type="number" required min={1} max={1022} value={draft.safety_margin} onChange={(event) => site.change("safety_margin", event.target.valueAsNumber)} />
         </label>
         {draft.template_destination_id ? null : <label className="space-y-2 text-sm font-medium">Descrição (sem modelo)
-          <textarea className="min-h-24 w-full rounded-lg border bg-background p-3" maxLength={2048} value={draft.description} onChange={(event) => site.change("description", event.target.value)} />
+          <Textarea maxLength={2048} value={draft.description} onChange={(event) => site.change("description", event.target.value)} />
         </label>}
         <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
           <Checkbox disabled={site.isBusy} checked={draft.enabled} onCheckedChange={(enabled) => site.change("enabled", enabled === true)} />
@@ -62,7 +59,7 @@ export function WhatsAppWebsite({ connections }: { connections: WhatsAppConnecti
     </form> : null}
     {site.entryUrl ? <div className="space-y-2">
       <label className="block space-y-2 text-sm font-medium">Seu link público de entrada
-        <input className={inputClass} readOnly value={site.entryUrl} onFocus={(event) => event.target.select()} />
+        <Input readOnly value={site.entryUrl} onFocus={(event) => event.currentTarget.select()} />
       </label>
       <p className="text-xs text-muted-foreground">Copie para whatsappEntryUrl no site.config.json do site e publique uma vez. O link permanece igual quando o grupo muda. Não é uma credencial de acesso ao painel.</p>
       <a className="text-sm text-primary underline" href={site.entryUrl} target="_blank" rel="noopener noreferrer">Testar entrada pública</a>
@@ -74,12 +71,9 @@ export function WhatsAppWebsite({ connections }: { connections: WhatsAppConnecti
       {site.data.needs_recovery ? <p className="text-destructive">Criação iniciada sem confirmação. Confira o WhatsApp e cadastre o grupo na lista antes de adotá-lo. Bot não repete criação incerta.</p> : null}
     </div> : null}
     <div className="space-y-3 rounded-lg border p-3">
-      <p className="text-sm font-medium">Grupo inicial do site</p>
+      <label htmlFor="website-entry-group" className="block text-sm font-medium">Grupo inicial do site</label>
       <p className="text-xs text-muted-foreground">Use grupo que já está rodando como entrada do site. Com um único grupo elegível, bot escolhe automaticamente; com vários, selecione abaixo. Grupo deve ser administrado por esta conta, ter ofertas habilitadas e configurações concluídas.</p>
-      <select aria-label="Grupo inicial do site" className={inputClass} value={selectedRecoveryId} onChange={(event) => setRecoveryId(event.target.value)}>
-        <option value="">Selecione um grupo</option>
-        {eligibleGroups.map((row) => <option key={row.id} value={row.id}>{row.title || row.chat_id}</option>)}
-      </select>
+      <SelectField id="website-entry-group" value={selectedRecoveryId} onValueChange={setRecoveryId} options={[{ value: "", label: "Selecione um grupo" }, ...eligibleGroups.map((row) => ({ value: String(row.id), label: row.title || row.chat_id }))]} />
       <Button variant="outline" disabled={site.isBusy || !selectedRecoveryId} onClick={() => void site.save(Number(selectedRecoveryId))}>Usar grupo existente como entrada</Button>
     </div>
     {site.message ? <p role="status" className="text-sm text-primary">{site.message}</p> : null}

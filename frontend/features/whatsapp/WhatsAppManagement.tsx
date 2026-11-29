@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Plus, Pencil, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import { WhatsAppConnection } from "@/features/whatsapp/WhatsAppConnection";
 import { WhatsAppDeliveryControls } from "@/features/whatsapp/WhatsAppDeliveryControls";
 import { WhatsAppWebsite } from "@/features/whatsapp/WhatsAppWebsite";
@@ -21,15 +23,13 @@ export function WhatsAppManagement() {
       <h3 className="font-semibold">Suas contas WhatsApp</h3>
       <p className="text-sm text-muted-foreground">Cada conexão representa um número, com QR, destinos, cotas e pausas próprios. Selecione uma conta para gerenciar. Telegram permanece independente.</p>
       {connections.error ? <p role="alert" className="text-sm text-destructive">{connections.error} <button className="underline" onClick={() => void connections.refresh()}>Tentar novamente</button></p> : null}
-      <label className="block space-y-2 text-sm font-medium">Conta selecionada
-        <select className="h-11 w-full rounded-lg border bg-background px-3" disabled={connections.isBusy} value={connections.selectedId ?? ""} onChange={(event) => connections.select(Number(event.target.value))}>
-          {!connections.connections.length ? <option value="">Carregando conexões…</option> : null}
-          {connections.connections.map((row) => <option key={row.id} value={row.id}>{row.name}{row.is_default ? " · principal" : ""}</option>)}
-        </select>
-      </label>
+      <div className="space-y-2 text-sm font-medium">
+        <label htmlFor="whatsapp-active-account">Conta selecionada</label>
+        <SelectField id="whatsapp-active-account" value={String(connections.selectedId ?? "")} disabled={connections.isBusy || !connections.connections.length} onValueChange={(value) => connections.select(Number(value))} options={connections.connections.length ? connections.connections.map((row) => ({ value: String(row.id), label: `${row.name}${row.is_default ? " · principal" : ""}` })) : [{ value: "", label: "Carregando conexões…" }]} />
+      </div>
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); void connections.save(name); }}>
         <label className="min-w-48 flex-1 space-y-2 text-sm font-medium">Nome da conexão
-          <input required maxLength={100} className="h-11 w-full rounded-lg border bg-background px-3" value={name} onChange={(event) => setName(event.target.value)} placeholder="Ofertas · número 2" />
+          <Input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ofertas · número 2" />
         </label>
         <Button type="submit" disabled={connections.isBusy || !name.trim() || !selected}><Plus aria-hidden="true" />Adicionar conta</Button>
         <Button type="button" variant="outline" disabled={connections.isBusy || !name.trim() || !selected} onClick={() => void connections.save(name, true)}><Pencil aria-hidden="true" />Renomear selecionada</Button>
@@ -80,7 +80,7 @@ function ConnectionManagement({ connectionId, name, connections }: { connectionI
         <div className="flex flex-wrap gap-2" aria-label="Filtrar destinos">
           {([ ["all", "Todos"], ["group", "Grupos"], ["channel", "Canais"], ["full", "Lotados"] ] as const).map(([value, label]) => <Button key={value} variant={filter === value ? "secondary" : "ghost"} onClick={() => setFilter(value)} aria-pressed={filter === value}>{label}</Button>)}
         </div>
-        <input type="search" aria-label="Buscar grupo ou canal" placeholder="Buscar grupo ou canal…" className="h-10 w-full rounded-lg border bg-background px-3 text-sm sm:w-64" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <Input type="search" aria-label="Buscar grupo ou canal" placeholder="Buscar grupo ou canal…" className="h-10 sm:w-64" value={search} onChange={(event) => setSearch(event.target.value)} />
       </div>
       <p className="text-xs text-muted-foreground">{management.chats.length} destinos · {management.isLoading ? "Consultando WhatsApp…" : `Última consulta: ${management.updatedAt || "—"}. Seguidores dos canais atualizados ao abrir esta página. Use Atualizar para consultar novamente.`}</p>
       {management.isLoading && !management.chats.length ? <p role="status" className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">Carregando grupos e canais…</p> : visible.length ? <div className="grid gap-4 xl:grid-cols-2">

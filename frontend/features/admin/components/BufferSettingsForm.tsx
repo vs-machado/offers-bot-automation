@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectField } from "@/components/ui/select";
@@ -9,7 +10,6 @@ import { checkBufferSettings, saveBufferSettings } from "../api/x-buffer-client"
 import type { BufferState } from "../api/x-buffer-types";
 import { RecentXPostsPanel } from "./RecentXPostsPanel";
 
-const input = "h-11 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
 const statuses: Record<string, string> = {
   reserved: "Reservado", buffer_sent: "Publicado", buffer_accepted: "Recebido pelo Buffer",
   buffer_blocked: "Conexão indisponível", buffer_rejected: "Recusado", buffer_uncertain: "Envio não confirmado",
@@ -119,7 +119,7 @@ export function BufferSettingsForm({ initial }: { initial: BufferState }) {
                 <p className="text-muted-foreground">Se houver uma oferta elegível deste grupo no destino escolhido, ela terá prioridade.</p>
               </div>
               <label className="grid gap-1.5 font-medium">Página de ofertas da VSM (opcional)
-                <input className={input} name="landing_url" type="url" maxLength={1000} defaultValue={settings.landing_url} placeholder="https://…" />
+                <Input name="landing_url" type="url" maxLength={1000} defaultValue={settings.landing_url} placeholder="https://…" />
                 <span className="font-normal text-muted-foreground">Use este link na bio ou no post fixado. Cada oferta mantém a foto e o link do produto.</span>
               </label>
             </fieldset>
@@ -133,10 +133,10 @@ export function BufferSettingsForm({ initial }: { initial: BufferState }) {
           <CardContent>
             <fieldset disabled={busy} className="grid min-w-0 gap-4">
               <label className="grid gap-1.5 font-medium">ID do canal do X no Buffer
-                <input className={input} name="channel_id" maxLength={128} defaultValue={settings.channel_id} />
+                <Input name="channel_id" maxLength={128} defaultValue={settings.channel_id} />
               </label>
               <label className="grid gap-1.5 font-medium">Chave da API do Buffer
-                <input className={input} name="api_key" type="password" autoComplete="new-password" maxLength={4096} placeholder={settings.has_api_key ? "Salva · deixe vazio para manter" : "Informe a chave pessoal"} />
+                <Input name="api_key" type="password" autoComplete="new-password" maxLength={4096} placeholder={settings.has_api_key ? "Salva · deixe vazio para manter" : "Informe a chave pessoal"} />
               </label>
               <div className="flex flex-wrap gap-2 border-t pt-4">
                 <Button type="submit">Salvar configurações</Button>

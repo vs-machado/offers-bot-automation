@@ -3,6 +3,7 @@
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 export function AffiliateLinkActions({ url }: { url: string | null }) {
@@ -49,12 +50,12 @@ export function AffiliateLinkActions({ url }: { url: string | null }) {
       {status === "error" ? (
         <div role="alert" className="w-full text-xs text-destructive">
           <p>Não foi possível copiar. Selecione e copie o link abaixo:</p>
-          <input
+          <Input
             aria-label="Link comissionado"
             readOnly
             value={url}
             onFocus={(event) => event.currentTarget.select()}
-            className="mt-2 min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-foreground"
+            className="mt-2"
           />
         </div>
       ) : null}

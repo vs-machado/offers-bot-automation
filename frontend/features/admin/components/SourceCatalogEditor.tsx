@@ -3,6 +3,7 @@
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useSourceCatalog } from "@/features/admin/hooks/use-source-catalog";
 import type { AdminSourceGroup } from "@/features/admin/types";
 
@@ -13,8 +14,6 @@ export function SourceCatalogEditor({
 }) {
   const catalog = useSourceCatalog(initialGroups);
   const activeCount = catalog.groups.filter((group) => group.enabled).length;
-  const inputClass =
-    "h-11 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -144,8 +143,7 @@ export function SourceCatalogEditor({
           >
             <label className="block space-y-2 text-sm font-medium">
               Nome do grupo
-              <input
-                className={inputClass}
+              <Input
                 required
                 maxLength={100}
                 value={catalog.input.label}
@@ -160,8 +158,7 @@ export function SourceCatalogEditor({
             </label>
             <label className="block space-y-2 text-sm font-medium">
               Link do Telegram ou @nome_do_grupo
-              <input
-                className={inputClass}
+              <Input
                 required
                 value={catalog.input.url}
                 onChange={(event) =>

@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Loader2, ShieldCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useCredentialValidation } from "@/features/credential-validation/hooks/use-credential-validation";
 import type { ProviderType } from "@/lib/affiliate-providers";
 
@@ -146,9 +147,8 @@ export function CredentialValidation({
                     >
                       Link completo do produto
                     </label>
-                    <input
+                    <Input
                       id={productUrlId}
-                      className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
                       type="url"
                       required
                       maxLength={2000}

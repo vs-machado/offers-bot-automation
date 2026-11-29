@@ -1,8 +1,7 @@
 import { ChevronRight, Ticket } from "lucide-react";
 import { ChannelIcons } from "@/features/dashboard/components/ChannelIcons";
 import { StatusBadge } from "@/features/dashboard/components/StatusBadge";
-import { StoreMark } from "@/features/dashboard/components/StoreMark";
-import { formatDeliveryDate } from "@/features/dashboard/lib/delivery-presentation";
+import { formatDeliveryDate, getPlatformLabel } from "@/features/dashboard/lib/delivery-presentation";
 import { describePublication } from "@/features/dashboard/lib/publication-presentation";
 import type { Publication } from "@/features/dashboard/types";
 import styles from "./publication-table.module.css";
@@ -12,7 +11,8 @@ export function PublicationRow({ publication, selected, onOpen }: {
   selected: boolean;
   onOpen: (publication: Publication, trigger: HTMLButtonElement | null) => void;
 }) {
-  const { latest, title, price, priceAmount, paymentTerms, coupon, queueTime, channels, result } = describePublication(publication);
+  const { latest, title, price, priceAmount, paymentTerms, coupon, channels, result } = describePublication(publication);
+  const store = getPlatformLabel(latest.platform);
   return (
     <tr
       role="row"
@@ -22,7 +22,6 @@ export function PublicationRow({ publication, selected, onOpen }: {
     >
       <td role="cell" className={styles.offer}>
         <span className={styles.product}>
-          <span className="flex shrink-0 sm:hidden"><StoreMark store={latest.platform} iconOnly /></span>
           <button
             type="button"
             aria-haspopup="dialog"
@@ -42,10 +41,10 @@ export function PublicationRow({ publication, selected, onOpen }: {
             <Ticket aria-hidden="true" className="hidden size-3 shrink-0 min-[390px]:inline" />
             <span className="sr-only">Cupom: </span><span className="truncate">{coupon}</span>
           </span>}
-          {queueTime && <span className="hidden shrink-0 text-[11px] whitespace-nowrap text-muted-foreground lg:inline" title="Do recebimento no Telegram até a entrada no primeiro destino da fila">{queueTime} até a fila</span>}
+          {latest.platform && <span className="min-w-0 truncate text-[11px] text-muted-foreground sm:hidden" title={store}>{store}</span>}
         </span>
       </td>
-      <td role="cell" className={styles.store}><StoreMark store={latest.platform} /></td>
+      <td role="cell" className={styles.store}><span className="block truncate text-xs text-secondary-foreground" title={store}>{store}</span></td>
       <td role="cell" className={styles.channels}><ChannelIcons deliveries={channels.map(({ current }) => current)} /></td>
       <td role="cell" className={styles.status}><StatusBadge {...result} compact /></td>
       <td role="cell" className={styles.date}>

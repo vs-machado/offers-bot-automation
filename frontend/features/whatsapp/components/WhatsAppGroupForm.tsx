@@ -4,11 +4,11 @@ import { useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { Plus, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { OfferCategorySelector } from "@/features/offer-routing/OfferCategorySelector";
 import type { WhatsAppGroupDraft, WhatsAppGroupEditor } from "@/features/whatsapp/types";
 
-const inputClass = "w-full rounded-lg border border-input bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function WhatsAppGroupForm({ editor, disabled, onSave, onClose }: {
   editor: WhatsAppGroupEditor;
@@ -71,11 +71,11 @@ export function WhatsAppGroupForm({ editor, disabled, onSave, onClose }: {
           <div className="space-y-4">
             <label className="block space-y-2 text-sm font-medium">
               <span>Nome do grupo</span>
-              <input autoFocus required maxLength={100} className={inputClass} value={draft.name} placeholder="Meu grupo tech #3" onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+              <Input autoFocus required maxLength={100} value={draft.name} placeholder="Meu grupo tech #3" onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
             </label>
             <label className="block space-y-2 text-sm font-medium">
               <span>Descrição</span>
-              <textarea rows={5} maxLength={2048} className={inputClass} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
+              <Textarea rows={5} maxLength={2048} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
             </label>
             <label className="flex min-h-11 items-center gap-3 text-sm">
               <Checkbox disabled={disabled} checked={draft.admins_only} onCheckedChange={(admins_only) => setDraft({ ...draft, admins_only })} />
@@ -86,7 +86,7 @@ export function WhatsAppGroupForm({ editor, disabled, onSave, onClose }: {
           <div className="space-y-4">
             <label className="block space-y-2 text-sm font-medium">
               <span>Foto do grupo</span>
-              <input type="file" accept="image/jpeg,image/png,image/webp" className={`${inputClass} file:mr-3 file:text-sm`} onChange={(event) => void readPhoto(event.target.files?.[0])} />
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="form-control px-3 py-2 file:mr-3 file:text-sm" onChange={(event) => void readPhoto(event.target.files?.[0])} />
             </label>
             <p className="text-xs text-muted-foreground">JPEG, PNG ou WebP, até 5 MB. {mode === "edit" ? "Sem upload, mantém foto atual." : "Foto enviada substitui foto herdada."}</p>
             {photoError ? <p role="alert" className="text-sm text-destructive">{photoError}</p> : null}
