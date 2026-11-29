@@ -18,28 +18,32 @@ const platformLabels: Record<string, string> = {
   aliexpress: "AliExpress",
   kabum: "KaBuM",
   magalu: "Magalu",
+  awin: "Awin",
+  telegram: "Telegram",
+  whatsapp: "WhatsApp",
 };
 
 export function getPlatformLabel(platform: string | null) {
   return platform ? (platformLabels[platform] ?? platform) : "Não informada";
 }
 
+const deliveryDates = {
+  compact: new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }),
+  full: new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }),
+};
+
 export function formatDeliveryDate(value: string, compact = false) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Data indisponível";
-  return new Intl.DateTimeFormat("pt-BR", {
-    ...(compact
-      ? { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }
-      : { dateStyle: "short", timeStyle: "short" }),
-    timeZone: "America/Sao_Paulo",
-  }).format(date);
+  return deliveryDates[compact ? "compact" : "full"].format(date);
+}
+
+export function getDestinationPlatform(chatId: string): "whatsapp" | "telegram" {
+  return chatId.endsWith("@newsletter") || chatId.endsWith("@g.us") ? "whatsapp" : "telegram";
 }
 
 export function getDeliveryStage(delivery: Delivery) {
   if (delivery.stage === "affiliate") return "Conversão do link";
   if (delivery.stage === "processing") return "Preparação da promoção";
-  return delivery.chat_id.endsWith("@newsletter") ||
-    delivery.chat_id.endsWith("@g.us")
-    ? "Publicação no WhatsApp"
-    : "Publicação no Telegram";
+  return `Publicação no ${getPlatformLabel(getDestinationPlatform(delivery.chat_id))}`;
 }

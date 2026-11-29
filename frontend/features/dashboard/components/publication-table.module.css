@@ -1,0 +1,57 @@
+.table {
+  display: block;
+  width: 100%;
+}
+
+.table tbody { display: block; }
+.table thead {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: block;
+  background: var(--card);
+}
+
+.table :is(th, td) { min-width: 0; text-align: start; }
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(72px, 0.17fr) 80px minmax(124px, 0.19fr) 106px 16px;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 47px;
+  padding-inline: 16px;
+}
+.table thead .row { min-height: 32px; }
+.product { display: flex; align-items: center; min-width: 0; gap: 6px; }
+.metadata { display: flex; align-items: center; min-width: 0; gap: 8px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.store, .status, .arrow { line-height: 1; }
+
+@media (max-width: 63.999rem) {
+  .row { column-gap: 8px; }
+}
+
+@media (min-width: 40rem) and (max-width: 47.999rem) {
+  .row { grid-template-columns: minmax(0, 1fr) 78px 80px 124px 16px; }
+  .date, .table thead th:nth-child(5) { display: none; }
+}
+
+@media (max-width: 39.999rem) {
+  .table thead { display: none; }
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto auto 16px;
+    grid-template-areas: "product product product arrow" "metadata channels status status";
+    grid-template-rows: 18px 20px;
+    align-content: center;
+    column-gap: 8px;
+    row-gap: 1px;
+    min-height: 54px;
+    padding-inline: 12px;
+  }
+  .offer { display: contents; }
+  .product { grid-area: product; }
+  .metadata { grid-area: metadata; gap: 5px; }
+  .store, .date { display: none; }
+  .channels { grid-area: channels; }
+  .status { grid-area: status; justify-self: end; }
+  .arrow { grid-area: arrow; }
+}

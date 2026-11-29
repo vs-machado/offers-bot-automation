@@ -7,10 +7,10 @@ export async function PostingModelsSettings() {
   return (
     <>
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
           Modelos de IA
         </h1>
-        <p className="mt-2 max-w-prose text-sm/relaxed text-muted-foreground sm:text-base">
+        <p className="mt-1 max-w-prose text-[13px]/relaxed text-secondary-foreground">
           Escolha os modelos que o Offers Bot usa para processar ofertas antes de publicar.
         </p>
       </header>

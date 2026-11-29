@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu, X } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { LogoutButton } from "@/components/workspace/LogoutButton";
@@ -23,12 +23,20 @@ export function MobileSidebar({
   isAdmin,
 }: MobileSidebarProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const onResize = (event: MediaQueryListEvent) => { if (event.matches) setIsOpen(false); };
+    desktop.addEventListener("change", onResize);
+    return () => desktop.removeEventListener("change", onResize);
+  }, []);
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={setIsOpen}>
       <Dialog.Trigger
         render={
           <Button
+            ref={trigger}
             variant="ghost"
             className="size-11 motion-reduce:transition-none"
             aria-label="Abrir menu"
@@ -38,9 +46,12 @@ export function MobileSidebar({
         <Menu aria-hidden="true" className="size-5" />
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-foreground/40" />
-        <Dialog.Popup className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[calc(100vw-2rem)] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground outline-none">
-          <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-sidebar-border px-4">
+        <Dialog.Backdrop className="panel-backdrop" />
+        <Dialog.Popup
+          finalFocus={() => trigger.current?.getClientRects().length ? trigger.current : document.getElementById("dashboard-content")}
+          className="slide-panel slide-panel-left w-68 max-w-[calc(100vw-2rem)] border-r border-sidebar-border bg-sidebar text-sidebar-foreground outline-none"
+        >
+          <div className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-sidebar-border px-4">
             <Dialog.Title className="flex items-center gap-3 font-semibold tracking-tight">
               <Image src="/vsm_ofertas.jpeg" alt="VSM Ofertas" width={32} height={32} className="size-8 rounded-lg" />
               Offers Bot

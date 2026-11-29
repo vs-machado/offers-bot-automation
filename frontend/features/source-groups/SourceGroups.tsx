@@ -69,7 +69,7 @@ export function SourceGroups({
                       ? selectedSources.filter((id) => id !== group.id)
                       : [...selectedSources, group.id]);
                   }}
-                  className={`flex size-9 shrink-0 items-center justify-center rounded-full border focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"}`}
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg border focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${selected ? "border-primary-button bg-primary-button text-primary-foreground" : "border-input bg-field"}`}
                 >
                   {selected ? <Check className="size-4" /> : null}
                 </button>

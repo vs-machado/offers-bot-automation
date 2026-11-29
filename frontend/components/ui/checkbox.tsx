@@ -9,7 +9,7 @@ export function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) 
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded border border-input bg-background outline-none transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600/40 data-checked:border-emerald-600 data-checked:bg-emerald-600 data-checked:text-white data-disabled:cursor-not-allowed data-disabled:opacity-50",
+        "inline-flex size-4 shrink-0 items-center justify-center rounded border border-input bg-field transition-colors focus-visible:outline-ring data-checked:border-primary-button data-checked:bg-primary-button data-checked:text-primary-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 motion-reduce:transition-none",
         className,
       )}
       {...props}

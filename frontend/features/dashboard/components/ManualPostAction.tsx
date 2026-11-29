@@ -59,7 +59,7 @@ export function ManualPostAction({
     : "";
 
   return (
-    <div className="mt-4 rounded-xl border bg-background p-3">
+    <div className="rounded-lg border bg-card p-3">
       <p className="text-sm font-medium">Publicar em um destino</p>
       <p className="mt-1 text-xs/relaxed text-muted-foreground">
         Coloca o envio na fila sem aguardar a janela de publicação ou os limites de frequência.

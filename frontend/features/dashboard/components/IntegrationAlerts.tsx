@@ -33,13 +33,13 @@ export function IntegrationAlerts() {
   }
 
   return (
-    <div aria-live="polite" className="mb-6 shrink-0 space-y-3 empty:hidden">
+    <div aria-live="polite" className="mb-3 shrink-0 space-y-2 empty:hidden">
       {alerts.map((alert) => (
-        <section key={alert.href} role="alert" className="flex flex-col gap-4 rounded-xl border border-destructive/40 bg-destructive/5 p-4 sm:flex-row sm:items-center">
+        <section key={alert.href} role="alert" className="tone-error flex flex-col items-start gap-2 rounded-xl border border-(--tone-border) bg-(--tone-soft) p-3 sm:flex-row sm:items-center sm:gap-3">
           <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-destructive" />
           <div className="min-w-0 flex-1">
-            <h2 className="font-semibold">{alert.title}</h2>
-            <p className="mt-1 text-sm/relaxed text-muted-foreground">{alert.description}</p>
+            <h2 className="text-[13px] font-semibold">{alert.title}</h2>
+            <p className="mt-1 text-xs/relaxed text-secondary-foreground">{alert.description}</p>
           </div>
           <Link href={alert.href} className={buttonVariants({ variant: "outline", className: "min-h-11" })}>
             {alert.action}

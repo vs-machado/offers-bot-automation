@@ -1,151 +1,48 @@
-import {
-  Check,
-  ChevronDown,
-  CircleAlert,
-  Clock3,
-  MessageCircle,
-  Minus,
-  Send,
-} from "lucide-react";
-import {
-  deliveryStatusLabels,
-  formatDeliveryDate,
-  getDeliveryStage,
-} from "@/features/dashboard/lib/delivery-presentation";
+import { PlatformLogo } from "@/components/PlatformLogo";
+import { StatusBadge } from "@/features/dashboard/components/StatusBadge";
+import { deliveryStatusLabels, formatDeliveryDate, getDeliveryStage, getDestinationPlatform, getPlatformLabel } from "@/features/dashboard/lib/delivery-presentation";
+import { deliveryTones } from "@/features/dashboard/lib/publication-presentation";
 import type { Delivery } from "@/features/dashboard/types";
-import { cn } from "@/lib/utils";
 
 export function DeliveryRow({ delivery, previous }: { delivery: Delivery; previous: Delivery[] }) {
-  const destination = delivery.destination_title || delivery.chat_id;
-  const isFailure =
-    delivery.status === "failed" || delivery.status === "uncertain";
-  const isPending = ["queued", "retrying", "sending"].includes(delivery.status);
-  const StatusIcon =
-    delivery.status === "sent"
-      ? Check
-      : isFailure
-        ? CircleAlert
-        : isPending
-          ? Clock3
-          : Minus;
-  const destinationPlatform =
-    delivery.chat_id.endsWith("@newsletter") ||
-    delivery.chat_id.endsWith("@g.us")
-      ? "WhatsApp"
-      : "Telegram";
-  const DestinationIcon =
-    destinationPlatform === "WhatsApp" ? MessageCircle : Send;
-  const details = [
-    ...(delivery.stage !== "posting" ? [{ label: "Etapa", value: getDeliveryStage(delivery) }] : []),
-    {
-      label: "Tentativas",
-      value:
-        delivery.attempts === 0
-          ? "Envio não iniciado"
-          : String(delivery.attempts),
-    },
-    {
-      label: "Última atualização",
-      value: formatDeliveryDate(delivery.updated_at),
-    },
-  ];
-  const shownAt = delivery.status === "sent" ? delivery.updated_at : delivery.created_at;
+  const platform = getDestinationPlatform(delivery.chat_id);
+  const tone = deliveryTones[delivery.status];
 
   return (
-    <li>
-      <details className="group/delivery">
-        <summary className="grid min-h-16 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-open/delivery:bg-muted/50 motion-reduce:transition-none md:min-h-14 md:grid-cols-[minmax(0,1fr)_132px_104px_16px] md:gap-4 [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0">
-            <span className="flex items-center gap-2 font-medium" title={destination}>
-              <DestinationIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="truncate">{destination}</span>
-            </span>
-            <span className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-              <span className="truncate">
-                {destinationPlatform}
-              </span>
-              <span aria-hidden="true" className="md:hidden">·</span>
-              <time
-                className="shrink-0 tabular-nums md:hidden"
-                dateTime={shownAt}
-              >
-                {formatDeliveryDate(shownAt, true)}
-              </time>
-            </span>
-          </span>
-          <span
-            className={cn(
-              "inline-flex w-fit max-w-36 items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium whitespace-nowrap",
-              delivery.status === "sent"
-                ? "border-primary bg-primary text-primary-foreground"
-                : isFailure
-                  ? "border-destructive/20 bg-background text-destructive"
-                  : "border-border bg-muted/50 text-muted-foreground",
-            )}
-          >
-            <StatusIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            {deliveryStatusLabels[delivery.status]}
-          </span>
-          <time
-            dateTime={shownAt}
-            title={formatDeliveryDate(shownAt)}
-            className="hidden whitespace-nowrap text-xs text-muted-foreground tabular-nums md:block"
-          >
-            {formatDeliveryDate(shownAt, true)}
-          </time>
-          <ChevronDown
-            aria-hidden="true"
-            className="size-4 text-muted-foreground transition-transform group-open/delivery:rotate-180 motion-reduce:transition-none"
-          />
-        </summary>
-        <div className="border-t border-dashed bg-muted/20 px-4 py-5 md:px-5">
-          {delivery.reason_message ? (
-            <p
-              className={cn(
-                "mb-4 flex items-start gap-2 rounded-xl border p-3 text-sm/relaxed",
-                isFailure
-                  ? "border-destructive/20 bg-destructive/5"
-                  : "border-border bg-background",
-              )}
-            >
-              <CircleAlert
-                aria-hidden="true"
-                className={cn(
-                  "mt-0.5 size-4 shrink-0",
-                  isFailure ? "text-destructive" : "text-muted-foreground",
-                )}
-              />
-              <span className="min-w-0 wrap-anywhere">
-                {delivery.reason_message}
-              </span>
-            </p>
-          ) : null}
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
-            {details.map((detail) => (
-              <div className="min-w-0" key={detail.label}>
-                <dt className="text-xs text-muted-foreground">
-                  {detail.label}
-                </dt>
-                <dd className="mt-1 wrap-anywhere text-sm">{detail.value}</dd>
-              </div>
-            ))}
-          </dl>
-          {previous.length > 0 ? (
-            <div className="mt-4 border-t pt-3">
-              <p className="text-xs font-medium">Histórico de envios</p>
-              <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
-                {previous.map((record) => (
-                  <li key={record.id}>
-                    {deliveryStatusLabels[record.status]} ·{" "}
-                    <time dateTime={record.updated_at}>{formatDeliveryDate(record.updated_at)}</time>
-                    {record.reason_message ? ` — ${record.reason_message}` : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+    <li className="min-w-0 space-y-2 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <PlatformLogo platform={platform} className="mt-0.5 size-4" muted={delivery.status !== "sent"} />
+          <div className="min-w-0">
+            <h4 className="wrap-anywhere text-[13px] font-medium">{delivery.destination_title || delivery.chat_id}</h4>
+            <p className="text-xs text-muted-foreground">{getPlatformLabel(platform)}</p>
+          </div>
         </div>
-      </details>
+        <StatusBadge label={deliveryStatusLabels[delivery.status]} status={delivery.status} tone={tone} />
+      </div>
+      <dl className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-secondary-foreground tabular-nums">
+        <div className="flex gap-1"><dt className="text-muted-foreground">Tentativas:</dt><dd>{delivery.attempts}</dd></div>
+        <div className="flex gap-1"><dt className="text-muted-foreground">Atualizado:</dt><dd><time dateTime={delivery.updated_at}>{formatDeliveryDate(delivery.updated_at)}</time></dd></div>
+        {delivery.stage !== "posting" && <div className="flex gap-1"><dt className="text-muted-foreground">Etapa:</dt><dd>{getDeliveryStage(delivery)}</dd></div>}
+      </dl>
+      {delivery.reason_message && (
+        <p className={`tone-${tone} wrap-anywhere rounded-md border border-(--tone-border) bg-(--tone-soft) px-2 py-1.5 text-xs/relaxed text-(--tone)`}>
+          {delivery.reason_message}
+        </p>
+      )}
+      {previous.length > 0 && (
+        <div className="border-t pt-2">
+          <p className="text-xs font-medium">Registros anteriores</p>
+          <ol className="mt-1 space-y-1 border-l pl-2 text-xs text-secondary-foreground tabular-nums">
+            {previous.map((record) => (
+              <li key={record.id} className="wrap-anywhere">
+                <span className={`tone-${deliveryTones[record.status]} font-medium text-(--tone)`}>{deliveryStatusLabels[record.status]}</span> · <time dateTime={record.updated_at}>{formatDeliveryDate(record.updated_at)}</time>
+                {record.reason_message ? ` — ${record.reason_message}` : null}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </li>
   );
 }

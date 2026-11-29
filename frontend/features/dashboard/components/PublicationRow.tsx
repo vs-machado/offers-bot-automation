@@ -1,166 +1,57 @@
-import {
-  CheckCheck,
-  ChevronDown,
-  CircleAlert,
-  Clock3,
-  Minus,
-} from "lucide-react";
-import { DeliveryRow } from "@/features/dashboard/components/DeliveryRow";
-import { AffiliateLinkActions } from "@/features/dashboard/components/AffiliateLinkActions";
-import { ManualPostAction } from "@/features/dashboard/components/ManualPostAction";
-import {
-  deliveryStatusLabels,
-  formatDeliveryDate,
-  getPlatformLabel,
-} from "@/features/dashboard/lib/delivery-presentation";
+import { ChevronRight, Ticket } from "lucide-react";
+import { ChannelIcons } from "@/features/dashboard/components/ChannelIcons";
+import { StatusBadge } from "@/features/dashboard/components/StatusBadge";
+import { StoreMark } from "@/features/dashboard/components/StoreMark";
+import { formatDeliveryDate } from "@/features/dashboard/lib/delivery-presentation";
+import { describePublication } from "@/features/dashboard/lib/publication-presentation";
 import type { Publication } from "@/features/dashboard/types";
-import type { DestinationSummary } from "@/shared/contracts/user-config";
-import { cn } from "@/lib/utils";
+import styles from "./publication-table.module.css";
 
-export function PublicationRow({
-  publication,
-  destinations,
-  onPosted,
-}: {
+export function PublicationRow({ publication, selected, onOpen }: {
   publication: Publication;
-  destinations: DestinationSummary[];
-  onPosted: () => void;
+  selected: boolean;
+  onOpen: (publication: Publication, trigger: HTMLButtonElement | null) => void;
 }) {
-  const { deliveries } = publication;
-  const latest = deliveries[0];
-  const queueTimes = deliveries.flatMap(({ enqueue_ms }) => enqueue_ms == null ? [] : [enqueue_ms]);
-  const enqueueMs = queueTimes.length ? Math.min(...queueTimes) : null;
-  const title =
-    deliveries.find((delivery) => delivery.title)?.title ||
-    "Promoção sem título registrado";
-  const price = deliveries.find((delivery) => delivery.price)?.price;
-  const coupon = deliveries.find((delivery) => delivery.coupon?.trim())?.coupon?.trim();
-  const affiliateUrl = deliveries.find((delivery) => delivery.affiliate_url)?.affiliate_url ?? null;
-  // History is newest first. A confirmed post remains confirmed even if a later
-  // record for the same destination was unsuccessful.
-  const byDestination = new Map<string, Publication["deliveries"]>();
-  for (const delivery of deliveries) {
-    const records = byDestination.get(delivery.chat_id);
-    if (records) records.push(delivery);
-    else byDestination.set(delivery.chat_id, [delivery]);
-  }
-  const destinationsWithHistory = [...byDestination.values()].map((records) => {
-    const current = records.find((record) => record.status === "sent") ?? records[0];
-    return { current, previous: records.filter((record) => record.id !== current.id) };
-  });
-  const currentDeliveries = destinationsWithHistory.map(({ current }) => current);
-  const sent = currentDeliveries.filter((delivery) => delivery.status === "sent").length;
-  const pending = currentDeliveries.filter((delivery) =>
-    ["queued", "retrying", "sending"].includes(delivery.status),
-  ).length;
-  const failures = currentDeliveries.filter((delivery) =>
-    ["failed", "uncertain"].includes(delivery.status),
-  ).length;
-  const destinationCount = currentDeliveries.length;
-  const handledChatIds = new Set(
-    deliveries
-      .filter((delivery) =>
-        ["queued", "retrying", "sending", "sent", "uncertain"].includes(
-          delivery.status,
-        ),
-      )
-      .map((delivery) => delivery.chat_id),
-  );
-  const isComplete = sent === destinationCount;
-  const hasMixedResults =
-    new Set(currentDeliveries.map((delivery) => delivery.status)).size > 1;
-  const statusLabel = isComplete
-    ? "Publicada"
-    : hasMixedResults
-      ? sent > 0
-        ? "Parcial"
-        : pending > 0
-          ? "Em andamento"
-          : "Não publicada"
-      : deliveryStatusLabels[currentDeliveries[0].status];
-  const StatusIcon = isComplete
-    ? CheckCheck
-    : failures > 0
-      ? CircleAlert
-      : pending > 0
-        ? Clock3
-        : Minus;
-
+  const { latest, title, price, priceAmount, paymentTerms, coupon, queueTime, channels, result } = describePublication(publication);
   return (
-    <li>
-      <details className="group/publication">
-        <summary className="grid min-h-16 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-open/publication:bg-primary/10 group-open/publication:inset-ring-1 group-open/publication:inset-ring-primary/30 motion-reduce:transition-none md:min-h-14 md:grid-cols-[minmax(0,1fr)_140px_132px_104px_16px] md:gap-4 md:px-5 md:py-2 xl:grid-cols-[minmax(0,1fr)_104px_160px_132px_104px_16px] [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0">
-            <span className="block truncate font-medium group-open/publication:whitespace-normal group-open/publication:wrap-anywhere" title={title}>
-              {title}
-            </span>
-            <span className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs tabular-nums">
-              <span
-                className={cn("min-w-0 wrap-anywhere", price ? "font-semibold text-foreground" : "text-muted-foreground")}
-                title={price || "Preço não registrado"}
-                aria-label={`Preço anunciado: ${price || "não registrado"}`}
-              >
-                {price || "Preço não registrado"}
-              </span>
-              {coupon ? <span className="min-w-0 wrap-anywhere font-semibold text-primary dark:text-sidebar-primary">CUPOM: {coupon}</span> : null}
-              {enqueueMs !== null && <span className="text-muted-foreground" title="Do recebimento no Telegram até a entrada no primeiro destino da fila">{enqueueMs < 1000 ? `${enqueueMs} ms` : `${(enqueueMs / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s`} até a fila</span>}
-            </span>
-            <span className="mt-1 block text-xs text-muted-foreground md:hidden">
-              {sent}/{destinationCount} envios confirmados · {destinationCount} {destinationCount === 1 ? "destino" : "destinos"}
-            </span>
-          </span>
-          <span
-            className="hidden truncate text-muted-foreground xl:block"
-            title={getPlatformLabel(latest.platform)}
-          >
-            {getPlatformLabel(latest.platform)}
-          </span>
-          <span className="hidden text-xs text-muted-foreground md:block">
-            <span className="block text-foreground">{destinationCount} {destinationCount === 1 ? "destino" : "destinos"}</span>
-            <span className="mt-0.5 block">{sent}/{destinationCount} envios confirmados</span>
-          </span>
-          <span
-            className={cn(
-              "inline-flex w-fit items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-medium whitespace-nowrap",
-              isComplete
-                ? "border-primary bg-primary text-primary-foreground"
-                : failures > 0
-                  ? "border-destructive/20 bg-background text-destructive"
-                  : "border-border bg-muted/50 text-muted-foreground",
-            )}
-          >
-            <StatusIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            {statusLabel}
-          </span>
-          <time
-            dateTime={latest.created_at}
-            title={formatDeliveryDate(latest.created_at)}
-            className="hidden whitespace-nowrap text-xs text-muted-foreground tabular-nums md:block"
-          >
-            {formatDeliveryDate(latest.created_at, true)}
-          </time>
-          <ChevronDown
-            aria-hidden="true"
-            className="size-4 text-muted-foreground transition-transform group-open/publication:rotate-180 motion-reduce:transition-none"
-          />
-        </summary>
-        <div className="border-t border-dashed bg-muted/20 px-3 py-4 sm:px-5">
-          <h3 className="text-sm font-medium">Envios por canal</h3>
-          <ul className="mt-2 divide-y overflow-hidden rounded-xl border bg-card" aria-label="Envios por canal">
-            {destinationsWithHistory.map(({ current, previous }) => (
-              <DeliveryRow key={current.chat_id} delivery={current} previous={previous} />
-            ))}
-          </ul>
-          <AffiliateLinkActions key={affiliateUrl} url={affiliateUrl} />
-          <ManualPostAction
-            deliveryId={deliveries.find((delivery) => delivery.affiliate_url)?.id ?? latest.id}
-            destinations={destinations}
-            handledChatIds={handledChatIds}
-            deliveries={deliveries}
-            onPosted={onPosted}
-          />
-        </div>
-      </details>
-    </li>
+    <tr
+      role="row"
+      data-selected={selected || undefined}
+      className={`${styles.row} cursor-pointer border-b transition-colors duration-150 last:border-b-0 hover:bg-hover focus-within:bg-hover data-selected:bg-success-soft motion-reduce:transition-none`}
+      onClick={(event) => onOpen(publication, event.currentTarget.querySelector("button"))}
+    >
+      <td role="cell" className={styles.offer}>
+        <span className={styles.product}>
+          <span className="flex shrink-0 sm:hidden"><StoreMark store={latest.platform} iconOnly /></span>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={selected}
+            title={title}
+            className="min-w-0 truncate rounded-sm text-left text-[13px]/4 font-medium text-foreground"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen(publication, event.currentTarget);
+            }}
+          >{title}</button>
+        </span>
+        <span className={styles.metadata}>
+          <span className={`min-w-0 truncate text-xs font-semibold text-foreground ${priceAmount ? "max-w-[70%] shrink-0" : ""}`} title={price || undefined}>{priceAmount || price || <span className="font-normal text-muted-foreground">Preço não registrado</span>}</span>
+          {paymentTerms && <span className="hidden min-w-0 truncate text-[11px] text-secondary-foreground sm:inline" title={paymentTerms}>{paymentTerms}</span>}
+          {coupon && <span className="inline-flex min-w-0 max-w-36 items-center gap-1 font-mono text-[11px]/4 font-medium text-primary-text" title={`Cupom: ${coupon}`}>
+            <Ticket aria-hidden="true" className="hidden size-3 shrink-0 min-[390px]:inline" />
+            <span className="sr-only">Cupom: </span><span className="truncate">{coupon}</span>
+          </span>}
+          {queueTime && <span className="hidden shrink-0 text-[11px] whitespace-nowrap text-muted-foreground lg:inline" title="Do recebimento no Telegram até a entrada no primeiro destino da fila">{queueTime} até a fila</span>}
+        </span>
+      </td>
+      <td role="cell" className={styles.store}><StoreMark store={latest.platform} /></td>
+      <td role="cell" className={styles.channels}><ChannelIcons deliveries={channels.map(({ current }) => current)} /></td>
+      <td role="cell" className={styles.status}><StatusBadge {...result} compact /></td>
+      <td role="cell" className={styles.date}>
+        <time dateTime={latest.created_at} title={formatDeliveryDate(latest.created_at)} className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">{formatDeliveryDate(latest.created_at, true)}</time>
+      </td>
+      <td role="cell" className={styles.arrow}><ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" /></td>
+    </tr>
   );
 }
