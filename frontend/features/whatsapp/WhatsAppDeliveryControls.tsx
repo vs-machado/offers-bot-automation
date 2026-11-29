@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useWhatsAppPolicy } from "@/features/whatsapp/hooks/use-whatsapp-policy";
 import type { WhatsAppPolicy } from "@/features/whatsapp/types";
 
@@ -50,8 +51,7 @@ export function WhatsAppDeliveryControls({ compact = false, connectionId }: { co
               {fields.map((field) => (
                 <label key={field.key} className="space-y-2 text-sm font-medium">
                   {field.label}
-                  <input
-                    className="h-11 w-full rounded-lg border border-border bg-background px-3"
+                  <Input
                     type="number"
                     required={!field.optional}
                     step={1}
@@ -63,7 +63,7 @@ export function WhatsAppDeliveryControls({ compact = false, connectionId }: { co
                 </label>
               ))}
               <label className="space-y-2 text-sm font-medium">Fuso horário (IANA)
-                <input className="h-11 w-full rounded-lg border bg-background px-3" required value={policy.draft.posting_timezone} onChange={(event) => policy.change("posting_timezone", event.target.value)} placeholder="America/Sao_Paulo" />
+                <Input required value={policy.draft.posting_timezone} onChange={(event) => policy.change("posting_timezone", event.target.value)} placeholder="America/Sao_Paulo" />
               </label>
             </fieldset>
             <p className="text-xs/5 text-muted-foreground">Janela 0–24 permite dia inteiro. Intervalo aleatório é sorteado uma vez por tentativa e preservado durante esperas. Cotas contam tentativas, inclusive falhas, em janelas móveis. Limites são controles editoriais, sem garantia contra banimento. Mudanças não recuperam ofertas expiradas ou descartadas.</p>

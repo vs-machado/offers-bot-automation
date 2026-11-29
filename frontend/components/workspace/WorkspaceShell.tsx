@@ -47,7 +47,7 @@ export function WorkspaceShell({
       <aside id="desktop-navigation" className={cn("hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex", isCompact ? "w-16" : "w-56")}>
         <Link
           href="/dashboard"
-          className={cn("flex h-13 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4 text-sm font-semibold tracking-tight focus-visible:-outline-offset-2", isCompact && "justify-center px-0")}
+          className={cn("flex h-workspace-header shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4 text-sm font-semibold tracking-tight focus-visible:-outline-offset-2", isCompact && "justify-center px-0")}
         >
           <Image src="/vsm_ofertas.jpeg" alt="VSM Ofertas" width={32} height={32} className="size-8 rounded-lg" />
           <span className={isCompact ? "sr-only" : undefined}>Offers Bot</span>
@@ -82,7 +82,7 @@ export function WorkspaceShell({
         </div>
       </aside>
       <div className="flex h-full min-w-0 flex-1 flex-col">
-        <header className="z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b bg-sidebar px-4 sm:px-6 2xl:px-8">
+        <header className="z-20 flex h-workspace-header shrink-0 items-center justify-between gap-2 border-b bg-sidebar px-4 sm:px-6 2xl:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <Button variant="ghost" size="icon-sm" className="hidden text-muted-foreground lg:inline-flex" aria-controls="desktop-navigation" aria-expanded={!isCompact} aria-label={isCompact ? "Expandir navegação" : "Recolher navegação"} title={isCompact ? "Expandir navegação" : "Recolher navegação"} onClick={() => setIsCompact(!isCompact)}>
               {isCompact ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}

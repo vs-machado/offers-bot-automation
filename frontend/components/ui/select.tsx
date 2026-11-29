@@ -51,7 +51,7 @@ export function SelectField({
         aria-label={ariaLabel}
         data-slot="select-trigger"
         className={cn(
-          "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-field px-3 text-base text-foreground transition-colors hover:bg-hover focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none sm:text-[13px]",
+          "form-control flex h-11 items-center justify-between gap-2 px-3 text-base transition-colors hover:bg-hover motion-reduce:transition-none sm:text-sm",
           className,
         )}
       >

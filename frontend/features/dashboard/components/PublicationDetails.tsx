@@ -1,13 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Check, Copy, Ticket, X } from "lucide-react";
+import { Popover } from "@base-ui/react/popover";
+import { Check, CircleHelp, Copy, Ticket, X } from "lucide-react";
 import { useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { AffiliateLinkActions } from "@/features/dashboard/components/AffiliateLinkActions";
 import { DeliveryRow } from "@/features/dashboard/components/DeliveryRow";
 import { ManualPostAction } from "@/features/dashboard/components/ManualPostAction";
 import { StatusBadge } from "@/features/dashboard/components/StatusBadge";
-import { StoreMark } from "@/features/dashboard/components/StoreMark";
-import { formatDeliveryDate } from "@/features/dashboard/lib/delivery-presentation";
+import { formatDeliveryDate, getPlatformLabel } from "@/features/dashboard/lib/delivery-presentation";
 import { describePublication } from "@/features/dashboard/lib/publication-presentation";
 import type { Publication } from "@/features/dashboard/types";
 import type { DestinationSummary } from "@/shared/contracts/user-config";
@@ -51,6 +51,7 @@ export function PublicationDetails({ publication, open, onOpenChange, onClosed, 
   onPosted: () => void;
 }) {
   const closeButton = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const detail = publication && describePublication(publication);
 
   return (
@@ -58,11 +59,12 @@ export function PublicationDetails({ publication, open, onOpenChange, onClosed, 
       <Dialog.Portal>
         <Dialog.Backdrop className="panel-backdrop" />
         <Dialog.Popup
+          ref={panel}
           initialFocus={closeButton}
           finalFocus={() => trigger.current?.isConnected ? trigger.current : fallbackFocus.current}
           className="slide-panel slide-panel-right w-115 border-l bg-popover text-popover-foreground outline-none max-sm:w-full"
         >
-          <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2 sm:px-5">
+          <header className="flex h-workspace-header shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-5">
             <Dialog.Title className="text-[13px] font-semibold">Detalhes da publicação</Dialog.Title>
             <Dialog.Close render={<Button ref={closeButton} variant="ghost" size="icon" className="text-muted-foreground max-sm:size-11" aria-label="Fechar detalhes" title="Fechar detalhes" />}><X aria-hidden="true" /></Dialog.Close>
           </header>
@@ -72,12 +74,26 @@ export function PublicationDetails({ publication, open, onOpenChange, onClosed, 
                 <section className="space-y-2">
                   <Dialog.Description className="wrap-anywhere text-lg/6 font-semibold tracking-tight">{detail.title}</Dialog.Description>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-secondary-foreground tabular-nums">
-                    <StoreMark store={detail.latest.platform} />
+                    <span>{getPlatformLabel(detail.latest.platform)}</span>
                     <time dateTime={detail.latest.created_at}>{formatDeliveryDate(detail.latest.created_at)}</time>
                     <StatusBadge {...detail.result} />
                   </div>
                   <p className={detail.price ? "wrap-anywhere text-base font-semibold tabular-nums" : "text-xs text-muted-foreground"}>{detail.price || "Preço não registrado"}</p>
-                  {detail.queueTime && <p className="text-xs text-muted-foreground tabular-nums" title="Do recebimento no Telegram até a entrada no primeiro destino da fila">{detail.queueTime} até a fila</p>}
+                  {detail.queueTime && (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                      <span>Tempo até a fila: <strong className="font-medium text-foreground">{detail.queueTime}</strong></span>
+                      <Popover.Root>
+                        <Popover.Trigger render={<Button variant="ghost" size="icon-xs" aria-label="O que significa tempo até a fila?" />}><CircleHelp aria-hidden="true" /></Popover.Trigger>
+                        <Popover.Portal container={panel}>
+                          <Popover.Positioner align="start" sideOffset={6} className="z-70">
+                            <Popover.Popup className="max-w-[min(16rem,var(--available-width))] rounded-lg border bg-popover px-3 py-2 text-xs/relaxed text-popover-foreground shadow-sm">
+                              <Popover.Description>Tempo entre o recebimento da oferta no Telegram e sua entrada na fila do primeiro destino. Esse valor não inclui a espera na fila nem o tempo de envio.</Popover.Description>
+                            </Popover.Popup>
+                          </Popover.Positioner>
+                        </Popover.Portal>
+                      </Popover.Root>
+                    </div>
+                  )}
                 </section>
                 {detail.coupon && <Coupon key={detail.coupon} code={detail.coupon} />}
                 <section aria-labelledby="publication-channel-title">

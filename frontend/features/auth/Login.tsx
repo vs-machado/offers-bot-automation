@@ -1,283 +1,93 @@
 "use client";
 
-import {
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  Link2,
-  Lock,
-  Mail,
-  Send,
-  Shield,
-  User,
-  UserRoundPlus,
-  UsersRound,
-  Zap,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { InputHTMLAttributes, ReactNode } from "react";
-
-import { Button } from "@/components/ui/button";
-import { useAuthForm, type AuthMode } from "@/features/auth/hooks/use-auth-form";
-import Link from "next/link";
+import { Eye, EyeOff } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useAuthForm, type AuthMode } from "@/features/auth/hooks/use-auth-form";
 
-const benefits = [
-  {
-    icon: UsersRound,
-    title: "Sua conta, suas configurações",
-    text: "Suas configurações e seus dados ficam separados dos de outras contas.",
-  },
-  {
-    icon: Send,
-    title: "Publicação automática",
-    text: "Publique ofertas em vários grupos e canais do Telegram.",
-  },
-  {
-    icon: Link2,
-    title: "Links de afiliado",
-    text: "Use seus links de afiliado nas principais lojas.",
-  },
-];
-
-const trustItems = [
-  { icon: Lock, text: "Acesso protegido" },
-  { icon: Shield, text: "Seus dados são privados" },
-  { icon: Zap, text: "Mais agilidade no dia a dia" },
-];
-
-function Field({
-  icon: Icon,
-  label,
-  action,
-  ...props
-}: InputHTMLAttributes<HTMLInputElement> & {
-  icon: LucideIcon;
-  label: string;
-  action?: ReactNode;
-}) {
+function GoogleMark() {
   return (
-    <label className="block space-y-2">
-      <span className="text-[13px] font-medium text-foreground">{label}</span>
-      <span className="relative block">
-        <Icon
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          strokeWidth={1.8}
-        />
-        <input
-          className="h-11 w-full min-w-0 rounded-lg border border-input bg-field pr-11 pl-9 text-base text-foreground sm:text-sm"
-          {...props}
-        />
-        {action}
-      </span>
-    </label>
+    <svg aria-hidden="true" viewBox="0 0 48 48" className="size-4.5">
+      <path fill="#4285f4" d="M43.61 24.46c0-1.36-.12-2.66-.34-3.91H24v7.4h11.02a9.42 9.42 0 0 1-4.09 6.18v5.14h6.62c3.87-3.57 6.06-8.82 6.06-14.81z" />
+      <path fill="#34a853" d="M24 44c5.51 0 10.13-1.83 13.51-4.96l-6.62-5.14c-1.83 1.23-4.18 1.97-6.89 1.97-5.32 0-9.84-3.59-11.46-8.43H5.72v5.29A20 20 0 0 0 24 44z" />
+      <path fill="#fbbc05" d="M12.54 27.44a12.02 12.02 0 0 1 0-6.88v-5.29H5.72a20 20 0 0 0 0 17.46z" />
+      <path fill="#ea4335" d="M24 12.13c3.01 0 5.69 1.04 7.82 3.06l5.86-5.86C34.13 6.01 29.51 4 24 4A20 20 0 0 0 5.72 15.27l6.82 5.29c1.62-4.84 6.14-8.43 11.46-8.43z" />
+    </svg>
   );
 }
 
 export function Login({ errorCode, initialMode, registrationDisabled }: { errorCode?: string; initialMode?: AuthMode; registrationDisabled: boolean }) {
-  const {
-    authMode,
-    formState,
-    handleGoogleSignIn,
-    handleSubmit,
-    message,
-    setShowPassword,
-    showPassword,
-    switchAuthMode,
-  } = useAuthForm(errorCode, initialMode);
+  const { authMode, formState, handleGoogleSignIn, handleSubmit, message, setShowPassword, showPassword, switchAuthMode } = useAuthForm(errorCode, initialMode);
+  const isRegistering = authMode === "register";
+  const isSubmitting = formState === "submitting";
 
   return (
-    <main className="min-h-dvh bg-background text-foreground">
+    <main className="flex min-h-dvh flex-col bg-background text-foreground">
       <header className="border-b bg-sidebar">
-        <div className="mx-auto flex h-13 w-full max-w-280 items-center justify-between gap-3 px-4 sm:px-6">
-          <span className="flex items-center gap-2.5 text-sm font-semibold tracking-tight"><Image src="/vsm_ofertas.jpeg" alt="" width={28} height={28} className="size-7 rounded-md" />Offers Bot</span>
+        <div className="mx-auto flex h-14 w-full max-w-280 items-center justify-between gap-3 px-4 sm:px-6">
+          <span className="flex items-center gap-2.5 text-sm font-semibold"><Image src="/vsm_ofertas.jpeg" alt="" width={28} height={28} className="size-7 rounded-md" />Offers Bot</span>
           <ThemeToggle />
         </div>
       </header>
 
-      <section className="mx-auto grid min-h-[calc(100dvh-3.25rem)] w-full max-w-280 gap-8 p-4 sm:px-6 sm:py-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center lg:gap-12 lg:py-12">
-        <div className="order-2 mx-auto w-full min-w-0 max-w-125 lg:order-1 lg:mx-0">
-          <div className="w-fit rounded-md border border-(--success-border) bg-success-soft px-2.5 py-1 text-xs font-medium text-primary-text">
-            Ofertas automáticas no Telegram
-          </div>
+      <div className="grid flex-1 place-items-center px-4 py-8 sm:py-12">
+        <section aria-labelledby="auth-title" className="w-full max-w-sm">
+          <header className="mb-6 text-center">
+            <h1 id="auth-title" className="text-2xl font-semibold tracking-tight sm:text-[28px]">{isRegistering ? "Crie sua conta" : "Entre no Offers Bot"}</h1>
+            <p className="mt-2 text-sm/relaxed text-secondary-foreground">{isRegistering ? "Configure e acompanhe suas publicações em um só lugar." : "Acesse seu painel de ofertas e publicações."}</p>
+          </header>
 
-          <h1 className="mt-4 text-3xl/tight font-semibold tracking-tight sm:text-4xl">
-            Publique ofertas automaticamente. <span className="text-primary-text">Amplie seus ganhos.</span>
-          </h1>
-
-          <p className="mt-3 max-w-prose text-sm/relaxed text-secondary-foreground">
-            {registrationDisabled ? "Entre na sua conta, escolha onde publicar e deixe o bot compartilhar as ofertas no Telegram." : "Crie sua conta, escolha onde publicar e deixe o bot compartilhar as ofertas no Telegram."}
-          </p>
-
-          <div className="mt-5 divide-y rounded-xl border bg-card">
-            {benefits.map((benefit) => {
-              const Icon = benefit.icon;
-              return (
-                <div
-                  className="flex items-center gap-3 p-3"
-                  key={benefit.title}
-                >
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-success-soft text-primary-text">
-                    <Icon className="size-4" strokeWidth={1.8} />
-                  </div>
-                  <div>
-                    <h2 className="text-[13px] font-semibold">{benefit.title}</h2>
-                    <p className="text-xs text-secondary-foreground">{benefit.text}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-3 text-xs text-secondary-foreground">
-            {trustItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div className="flex items-center gap-2" key={item.text}>
-                  <Icon className="size-3.5 text-primary-text" strokeWidth={1.8} />
-                  <span>{item.text}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="order-1 mx-auto flex w-full min-w-0 max-w-md items-center lg:order-2">
-          <div className="w-full rounded-xl border bg-card p-4 sm:p-7">
-          <div className="mb-5">
-            <div className="mb-3 hidden size-9 items-center justify-center rounded-lg bg-success-soft text-primary-text sm:flex">
-              <UserRoundPlus className="size-5" strokeWidth={1.8} />
+          <div className="rounded-xl border bg-card p-4 sm:p-6">
+            <Button className="h-11 w-full gap-2" disabled={isSubmitting} onClick={handleGoogleSignIn} type="button" variant="outline">
+              <GoogleMark /> Continuar com o Google
+            </Button>
+            <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" aria-hidden="true" />ou use seu e-mail<span className="h-px flex-1 bg-border" aria-hidden="true" />
             </div>
-            <p className="text-xs font-medium text-primary-text">
-              {authMode === "register" ? "Cadastro" : "Entrar"}
-            </p>
-            <h2 className="mt-1 text-2xl font-semibold tracking-tight">
-              {authMode === "register" ? "Crie sua conta" : "Que bom ter você de volta!"}
-            </h2>
-            <p className="mt-1 text-sm text-secondary-foreground">
-              {authMode === "register"
-                ? "Cadastre seu e-mail e uma senha para começar."
-                : "Entre com seu e-mail e sua senha."}
-            </p>
-          </div>
 
-          <form className="space-y-4" noValidate onSubmit={handleSubmit}>
-            {authMode === "register" ? (
-              <Field icon={User} label="Nome completo" name="fullName" placeholder="Seu nome completo" type="text" maxLength={255} />
-            ) : null}
-
-            <Field
-              icon={Mail}
-              label="E-mail"
-              name="email"
-              placeholder="voce@exemplo.com.br"
-              required
-              type="email"
-            />
-
-            <Field
-              action={
-                <button
-                  aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                   className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-hover"
-                  onClick={() => setShowPassword((value) => !value)}
-                  type="button"
-                >
-                  {showPassword ? (
-                    <EyeOff className="size-4 shrink-0" />
-                  ) : (
-                    <Eye className="size-4 shrink-0" />
-                  )}
-                </button>
-              }
-              icon={Lock}
-              label="Senha"
-              name="password"
-              placeholder="No mínimo 8 caracteres"
-              type={showPassword ? "text" : "password"}
-            />
-
-             {authMode === "signin" ? <Link href="/forgot-password" className="block text-right text-[13px] font-medium text-primary-text hover:underline">Esqueci minha senha</Link> : null}
-
-            {authMode === "register" ? (
-             <div className="rounded-lg border bg-background px-3 py-2 text-xs text-secondary-foreground">
-               <p className="font-medium text-foreground">Sua senha precisa ter:</p>
-               <div className="mt-1.5 space-y-1">
-                {[
-                  "No mínimo 8 caracteres",
-                  "Uma letra maiúscula",
-                  "Um número ou símbolo",
-                ].map((rule) => (
-                  <div className="flex items-center gap-2" key={rule}>
-                     <CheckCircle2 className="size-3.5 text-primary-text" strokeWidth={2} />
-                    <span>{rule}</span>
-                  </div>
-                ))}
+            <form className="space-y-4" noValidate onSubmit={handleSubmit}>
+              {isRegistering && <div className="space-y-1.5">
+                <label htmlFor="auth-name" className="text-[13px] font-medium">Nome completo</label>
+                <Input id="auth-name" name="fullName" autoComplete="name" placeholder="Seu nome" maxLength={255} />
+              </div>}
+              <div className="space-y-1.5">
+                <label htmlFor="auth-email" className="text-[13px] font-medium">E-mail</label>
+                <Input id="auth-email" name="email" type="email" autoComplete="email" placeholder="voce@exemplo.com.br" required />
               </div>
-            </div>
-            ) : null}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[13px] font-medium">
+                  <label htmlFor="auth-password">Senha</label>
+                  {!isRegistering && <Link href="/forgot-password" className="text-primary-text underline-offset-4 hover:underline">Esqueci minha senha</Link>}
+                </div>
+                <div className="relative">
+                  <Input id="auth-password" name="password" autoComplete={isRegistering ? "new-password" : "current-password"} aria-describedby={isRegistering ? "auth-password-hint" : undefined} type={showPassword ? "text" : "password"} className="pr-11" />
+                  <Button variant="ghost" size="icon-sm" className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground" aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"} type="button" onClick={() => setShowPassword((value) => !value)}>
+                    {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  </Button>
+                </div>
+                {isRegistering && <p id="auth-password-hint" className="text-xs/relaxed text-muted-foreground">Use pelo menos 8 caracteres, uma letra maiúscula e um número ou símbolo.</p>}
+              </div>
 
-            <Button
-               className="h-11 w-full"
-              disabled={formState === "submitting"}
-              size="lg"
-              type="submit"
-            >
-              {formState === "submitting"
-                ? authMode === "register"
-                  ? "Criando sua conta…"
-                  : "Entrando…"
-                : authMode === "register"
-                  ? "Criar conta"
-                  : "Entrar"}
-            </Button>
-
-            {message ? (
-              <p
-                className={
-                  formState === "success"
-                     ? "tone-success wrap-anywhere rounded-lg border border-(--tone-border) bg-(--tone-soft) px-3 py-2 text-sm text-(--tone)"
-                     : "tone-error wrap-anywhere rounded-lg border border-(--tone-border) bg-(--tone-soft) px-3 py-2 text-sm text-(--tone)"
-                }
-              >
-                {message}
-              </p>
-            ) : null}
-          </form>
-
-           <div className="my-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-xs text-muted-foreground">
-             <div className="h-px bg-border" />
-            <span>OU</span>
-             <div className="h-px bg-border" />
+              <Button type="submit" className="h-11 w-full" disabled={isSubmitting}>
+                {isSubmitting ? (isRegistering ? "Criando sua conta…" : "Entrando…") : (isRegistering ? "Criar conta" : "Entrar")}
+              </Button>
+            </form>
+            {message && <p role={formState === "success" ? "status" : "alert"} className={`${formState === "success" ? "tone-success" : "tone-error"} mt-4 wrap-anywhere rounded-lg border border-(--tone-border) bg-(--tone-soft) px-3 py-2 text-sm text-(--tone)`}>{message}</p>}
           </div>
 
-          <Button
-             className="h-11 w-full gap-2"
-            disabled={formState === "submitting"}
-            onClick={handleGoogleSignIn}
-            size="lg"
-            type="button"
-            variant="outline"
-          >
-             <span aria-hidden="true" className="text-base font-semibold text-primary-text">G</span>
-            Continuar com o Google
-          </Button>
-
-           {registrationDisabled ? <p className="mt-4 text-center text-xs text-secondary-foreground">Cadastros temporariamente indisponíveis. Acesso apenas para contas existentes.</p> : <p className="mt-4 text-center text-[13px] text-secondary-foreground">
-            {authMode === "register" ? "Já tem uma conta?" : "Ainda não tem conta?"}{" "}
-            <Button
-               className="h-auto p-0 font-semibold"
-              onClick={() => switchAuthMode(authMode === "register" ? "signin" : "register")}
-              type="button"
-              variant="link"
-            >
-              {authMode === "register" ? "Entrar" : "Criar conta"}
-            </Button>
-          </p>}
-          </div>
-        </div>
-      </section>
+          {registrationDisabled ? <p className="mt-5 text-center text-xs text-secondary-foreground">Cadastros temporariamente indisponíveis. Acesso apenas para contas existentes.</p> : (
+            <p className="mt-5 text-center text-[13px] text-secondary-foreground">
+              {isRegistering ? "Já tem uma conta?" : "Ainda não tem conta?"}{" "}
+              <Button variant="link" type="button" className="h-auto p-0 font-semibold" onClick={() => switchAuthMode(isRegistering ? "signin" : "register")}>
+                {isRegistering ? "Entrar" : "Criar conta"}
+              </Button>
+            </p>
+          )}
+        </section>
+      </div>
     </main>
   );
 }

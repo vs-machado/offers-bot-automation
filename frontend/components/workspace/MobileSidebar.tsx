@@ -51,7 +51,7 @@ export function MobileSidebar({
           finalFocus={() => trigger.current?.getClientRects().length ? trigger.current : document.getElementById("dashboard-content")}
           className="slide-panel slide-panel-left w-68 max-w-[calc(100vw-2rem)] border-r border-sidebar-border bg-sidebar text-sidebar-foreground outline-none"
         >
-          <div className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-sidebar-border px-4">
+          <div className="flex h-workspace-header shrink-0 items-center justify-between gap-3 border-b border-sidebar-border px-4">
             <Dialog.Title className="flex items-center gap-3 font-semibold tracking-tight">
               <Image src="/vsm_ofertas.jpeg" alt="VSM Ofertas" width={32} height={32} className="size-8 rounded-lg" />
               Offers Bot

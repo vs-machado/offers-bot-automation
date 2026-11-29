@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { CheckCheck, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleAlert, Clock3, Hourglass, Inbox, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select";
 import { PublicationDetails } from "@/features/dashboard/components/PublicationDetails";
@@ -24,7 +25,6 @@ const stores = [
   { value: "magalu", label: "Magalu" },
 ];
 const statuses = [{ value: "", label: "Todos os resultados" }, ...Object.entries(deliveryStatusLabels).map(([value, label]) => ({ value, label }))];
-const field = "border border-input bg-field focus-visible:outline-ring";
 
 export function PublicationHistory({ initialData, destinations }: {
   initialData: DeliveryHistoryData | null;
@@ -92,7 +92,7 @@ export function PublicationHistory({ initialData, destinations }: {
             }}>
               <label htmlFor="publication-search" className="sr-only">Buscar produto</label>
               <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input id="publication-search" type="search" name="search" maxLength={200} placeholder="Buscar produto…" aria-describedby="publication-search-hint" value={searchInput} onChange={(event) => history.setSearchInput(event.target.value)} className={`${field} h-11 w-full min-w-0 rounded-lg pl-9 text-base sm:h-9 sm:text-[13px] [&::-webkit-search-cancel-button]:appearance-none ${search || searchInput ? "pr-11 sm:pr-9" : "pr-2"}`} />
+              <Input id="publication-search" type="search" name="search" maxLength={200} placeholder="Buscar produto…" aria-describedby="publication-search-hint" value={searchInput} onChange={(event) => history.setSearchInput(event.target.value)} className={`pl-9 sm:h-9 sm:text-[13px] [&::-webkit-search-cancel-button]:appearance-none ${search || searchInput ? "pr-11 sm:pr-9" : "pr-2"}`} />
               <span id="publication-search-hint" className="sr-only">Pressione Enter para pesquisar em todo o histórico.</span>
               {(search || searchInput) && <Button type="button" variant="ghost" aria-label="Limpar pesquisa" title="Limpar pesquisa" className="absolute top-0 right-0 size-11 sm:size-9" disabled={isLoading} onClick={() => void loadHistory(1, status, platform, "")}><X aria-hidden="true" /></Button>}
             </form>
@@ -146,7 +146,7 @@ export function PublicationHistory({ initialData, destinations }: {
                 if (!isLoading && Number.isInteger(value) && value >= 1 && value <= pageCount) goToPage(value);
               }}>
                 <label htmlFor="publication-page" className="sr-only">Número da página</label>
-                <input key={page} id="publication-page" name="page" type="number" min={1} max={pageCount} required defaultValue={page} className={`${field} h-9 w-11 rounded-md px-1 text-center text-base text-foreground sm:h-8 sm:text-xs [&::-webkit-inner-spin-button]:appearance-none`} />
+                 <Input key={page} id="publication-page" name="page" type="number" min={1} max={pageCount} required defaultValue={page} className="h-9 w-11 px-1 text-center sm:h-8 sm:text-xs [&::-webkit-inner-spin-button]:appearance-none" />
                 <span className="whitespace-nowrap">/ {number.format(pageCount)}</span>
               </form>
               <Button variant="ghost" className="size-9 sm:size-8" aria-label="Próxima página" title="Próxima página" disabled={isLoading || page >= pageCount} onClick={() => goToPage(page + 1)}><ChevronRight aria-hidden="true" /></Button>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { UsersRound, Megaphone, LockKeyhole, TriangleAlert, Plus, Pencil, Tags, Pause, Play, RefreshCw, Trash2, ArrowRightLeft, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select";
 import { OfferCategorySelector } from "@/features/offer-routing/OfferCategorySelector";
 import type { ManagedWhatsAppChat, WhatsAppConnectionSummary } from "@/features/whatsapp/types";
 import type { OfferCategory } from "@/shared/contracts/user-config";
@@ -60,12 +61,8 @@ export function WhatsAppChatCard({ chat, disabled, connected, onEdit, onNext, on
       {chat.destination_id != null ? <Button variant="destructive-outline" disabled={disabled} onClick={() => setConfirmRemove(true)}><Trash2 aria-hidden="true" />Remover destino</Button> : null}
     </div>
     {chat.destination_id != null && otherConnections.length ? <div className="space-y-2 border-t pt-3">
-      <label className="block space-y-2 text-sm">Transferir para outra conta
-        <select className="h-10 w-full rounded-lg border bg-background px-3" disabled={disabled} value={targetId} onChange={(event) => setTargetId(event.target.value)}>
-          <option value="">Selecione uma conexão</option>
-          {otherConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.name}</option>)}
-        </select>
-      </label>
+      <label className="block text-sm" htmlFor={`whatsapp-transfer-${chat.id}`}>Transferir para outra conta</label>
+      <SelectField id={`whatsapp-transfer-${chat.id}`} disabled={disabled} value={targetId} onValueChange={setTargetId} options={[{ value: "", label: "Selecione uma conexão" }, ...otherConnections.map((connection) => ({ value: String(connection.id), label: connection.name }))]} />
       <p className="text-xs/relaxed text-muted-foreground">Troca somente a conta usada pelo Offers Bot para enviar ofertas a este destino. Não transfere a propriedade do grupo ou canal no WhatsApp nem adiciona o novo número. Adicione a nova conta ao destino e confirme permissões de administrador antes de ativar.</p>
       <p className="text-xs/relaxed text-muted-foreground">A transferência pausa os envios deste destino e cancela publicações pendentes da conta anterior. Depois, selecione a nova conta e clique em Ativar ofertas. Categorias e histórico são preservados.</p>
       <Button variant="outline" disabled={disabled || !targetId} onClick={() => void onMove(Number(targetId))}><ArrowRightLeft aria-hidden="true" />Transferir e pausar publicações</Button>

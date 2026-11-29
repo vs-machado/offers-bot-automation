@@ -44,10 +44,9 @@ export function SourceTermsEditor({ mode, sources, drafts, onChange, disabled }:
             <label htmlFor={`${id}-terms`} className="block text-sm font-medium">
               {isAllowlist ? "Termos permitidos" : "Termos bloqueados"}
             </label>
-            <textarea
+            <Textarea
               id={`${id}-terms`}
               aria-describedby={`${id}-hint`}
-              className="block w-full rounded-lg border border-input bg-background p-3 text-base focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 sm:text-sm"
               rows={3}
               placeholder={isAllowlist ? "notebook\nplaca de vídeo" : "sacos\npapel toalha"}
               value={drafts[source.url] ?? ""}
@@ -65,3 +64,4 @@ export function SourceTermsEditor({ mode, sources, drafts, onChange, disabled }:
     </section>
   );
 }
+import { Textarea } from "@/components/ui/input";

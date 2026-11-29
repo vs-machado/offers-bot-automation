@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
 import { getRequestErrorMessage } from "@/lib/api-error-message";
 import { saveDestination, saveUserConfig } from "@/features/setup/api/setup-client";
@@ -492,8 +493,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                     <span className="text-sm font-bold text-card-foreground">
                       ID do grupo ou canal de publicação
                     </span>
-                    <input
-                       className="h-11 w-full min-w-0 rounded-lg border border-input bg-field px-3 text-base text-foreground sm:text-sm"
+                    <Input
                       inputMode="text"
                       onChange={(event) => setChatId(event.target.value)}
                       placeholder="Exemplo: -1001234567890"
@@ -611,8 +611,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                           <span className="text-sm font-bold text-card-foreground">
                             {field.label}{field.required ? " *" : ""}
                           </span>
-                          <input
-                             className="h-11 w-full min-w-0 rounded-lg border border-input bg-field px-3 text-base text-foreground sm:text-sm"
+                          <Input
                             onChange={(event) =>
                               setProviderData((current) => ({
                                 ...current,

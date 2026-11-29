@@ -5,6 +5,7 @@ import { Pencil, Power, PowerOff, Save, Trash2, X } from "lucide-react";
 import { PlatformLogo } from "@/components/PlatformLogo";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select";
 import type { SettingsState } from "@/features/settings/hooks/use-settings";
@@ -60,8 +61,6 @@ export function DestinationSettings({ settings }: { settings: SettingsState }) {
       if (editingId === id) reset();
     }
   }
-  const inputClass =
-    "h-11 w-full rounded-lg border border-input bg-background px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50";
   return (
     <Card id="destinations" className="scroll-mt-24 gap-0 overflow-hidden py-0">
       <CardHeader className="border-b p-5 sm:p-6">
@@ -174,9 +173,8 @@ export function DestinationSettings({ settings }: { settings: SettingsState }) {
               htmlFor="destination-chat-id"
             >
               <span>ID do grupo ou canal</span>
-              <input
+              <Input
                 id="destination-chat-id"
-                className={inputClass}
                 required
                 pattern="-?[0-9]+"
                 maxLength={100}
@@ -193,8 +191,7 @@ export function DestinationSettings({ settings }: { settings: SettingsState }) {
                   (opcional)
                 </span>
               </span>
-              <input
-                className={inputClass}
+              <Input
                 maxLength={255}
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
