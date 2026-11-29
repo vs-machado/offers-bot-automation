@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DestinationSettings } from "@/features/settings/components/DestinationSettings";
 import { WhatsAppSettings } from "@/features/settings/components/WhatsAppSettings";
 import { ProviderSettings } from "@/features/settings/components/ProviderSettings";
-import { SourceBlacklistEditor } from "@/features/settings/components/SourceBlacklistEditor";
+import { SourceTermsEditor } from "@/features/settings/components/SourceTermsEditor";
 import { useSettings } from "@/features/settings/hooks/use-settings";
 import type { SettingsData, SettingsSection } from "@/features/settings/types";
 import { affiliateProviders } from "@/lib/affiliate-providers";
@@ -23,6 +23,7 @@ export function SettingsEditor({
   section: SettingsSection;
 }) {
   const settings = useSettings(initialData);
+  const selectedSources = initialData.sources.filter(({ url }) => settings.selectedSources.includes(url));
   const searchParams = useSearchParams();
   const selectedProvider = affiliateProviders.find(
     (provider) => provider.type === searchParams.get("provider"),
@@ -90,10 +91,18 @@ export function SettingsEditor({
               onSelectionChange={settings.setSelectedSources}
               disabled={Boolean(settings.busy)}
             />
-            <SourceBlacklistEditor
-              sources={initialData.sources.filter(({ url }) => settings.selectedSources.includes(url))}
+            <SourceTermsEditor
+              mode="blacklist"
+              sources={selectedSources}
               drafts={settings.sourceBlacklists}
               onChange={settings.changeSourceBlacklist}
+              disabled={Boolean(settings.busy)}
+            />
+            <SourceTermsEditor
+              mode="allowlist"
+              sources={selectedSources}
+              drafts={settings.sourceAllowlists}
+              onChange={settings.changeSourceAllowlist}
               disabled={Boolean(settings.busy)}
             />
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
@@ -106,7 +115,7 @@ export function SettingsEditor({
               >
                 {settings.busy === "sources"
                   ? "Salvando…"
-                  : "Salvar origens e blacklist"}
+                  : "Salvar origens e filtros"}
               </Button>
             </div>
           </CardContent>

@@ -8,6 +8,14 @@ import type { ConfigSummary, DestinationSummary } from "@/shared/contracts/user-
 import type { ProviderType } from "@/lib/affiliate-providers";
 import { getRequestErrorMessage } from "@/lib/api-error-message";
 
+function readSourceDrafts(entries: unknown): Record<string, string> {
+  if (!Array.isArray(entries)) return {};
+  return Object.fromEntries(entries.flatMap((entry) => {
+    if (typeof entry?.source !== "string" || !Array.isArray(entry.terms)) return [];
+    return [[entry.source, entry.terms.filter((term: unknown) => typeof term === "string").join("\n")]];
+  }));
+}
+
 export function useSettings(initialData: SettingsData) {
   const router = useRouter();
   const [configs, setConfigs] = useState(initialData.configs);
@@ -15,14 +23,8 @@ export function useSettings(initialData: SettingsData) {
   const sourceConfig = initialData.configs.find((config) => config.config_type === "source_chats")?.config_data;
   const savedSources = sourceConfig?.source_chats;
   const [selectedSources, setSelectedSources] = useState<string[]>(Array.isArray(savedSources) ? savedSources.filter((url): url is string => typeof url === "string" && initialData.sources.some((source) => source.url === url)) : []);
-  const [sourceBlacklists, setSourceBlacklists] = useState<Record<string, string>>(() => {
-    const entries = sourceConfig?.source_blacklists;
-    if (!Array.isArray(entries)) return {};
-    return Object.fromEntries(entries.flatMap((entry) => {
-      if (typeof entry?.source !== "string" || !Array.isArray(entry.terms)) return [];
-      return [[entry.source, entry.terms.filter((term: unknown) => typeof term === "string").join("\n")]];
-    }));
-  });
+  const [sourceBlacklists, setSourceBlacklists] = useState(() => readSourceDrafts(sourceConfig?.source_blacklists));
+  const [sourceAllowlists, setSourceAllowlists] = useState(() => readSourceDrafts(sourceConfig?.source_allowlists));
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -78,13 +80,21 @@ export function useSettings(initialData: SettingsData) {
     setSourceBlacklists((current) => ({ ...current, [source]: draft }));
   }
 
+  function changeSourceAllowlist(source: string, draft: string) {
+    setSourceAllowlists((current) => ({ ...current, [source]: draft }));
+  }
+
   function saveSources() {
     return run("sources", "Grupos de origem atualizados.", async () => {
-      const sourceBlacklistsPayload = initialData.sources.flatMap(({ url }) => {
-        const terms = (sourceBlacklists[url] ?? "").split("\n").map((term) => term.trim()).filter(Boolean);
+      const sourceTermsPayload = (drafts: Record<string, string>) => initialData.sources.flatMap(({ url }) => {
+        const terms = (drafts[url] ?? "").split("\n").map((term) => term.trim()).filter(Boolean);
         return terms.length ? [{ source: url, terms }] : [];
       });
-      const data = { source_chats: selectedSources, source_blacklists: sourceBlacklistsPayload };
+      const data = {
+        source_chats: selectedSources,
+        source_blacklists: sourceTermsPayload(sourceBlacklists),
+        source_allowlists: sourceTermsPayload(sourceAllowlists),
+      };
       const matches = configs.filter((config) => config.config_type === "source_chats");
       if (!matches.length) replaceConfig(await api.saveConfig("source_chats", data));
       for (const existing of matches) {
@@ -121,7 +131,7 @@ export function useSettings(initialData: SettingsData) {
     router.refresh();
   }
 
-  return { configs, destinations, selectedSources, setSelectedSources, sourceBlacklists, changeSourceBlacklist, busy, error, message, saveProvider, disconnectProvider, saveSources, saveDestination, toggleDestination, removeDestination, handleWhatsAppDisconnect };
+  return { configs, destinations, selectedSources, setSelectedSources, sourceBlacklists, changeSourceBlacklist, sourceAllowlists, changeSourceAllowlist, busy, error, message, saveProvider, disconnectProvider, saveSources, saveDestination, toggleDestination, removeDestination, handleWhatsAppDisconnect };
 }
 
 export type SettingsState = ReturnType<typeof useSettings>;
