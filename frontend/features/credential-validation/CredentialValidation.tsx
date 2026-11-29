@@ -109,8 +109,8 @@ export function CredentialValidation({
               <ShieldCheck className="size-4" />Validar credenciais
             </Dialog.Trigger>
             <Dialog.Portal container={portalContainer}>
-              <Dialog.Backdrop className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm" />
-              <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-1/2 space-y-5 overflow-y-auto rounded-2xl border bg-background p-5 text-foreground shadow-lg outline-none sm:p-6">
+              <Dialog.Backdrop className="panel-backdrop" />
+              <Dialog.Popup className="fixed top-1/2 left-1/2 z-61 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-1/2 space-y-4 overflow-y-auto rounded-xl border bg-popover p-4 text-popover-foreground outline-none sm:p-5">
                 <div className="flex items-start justify-between gap-3">
                   <Dialog.Title className="pt-2 text-lg font-semibold">
                     Validar Mercado Livre

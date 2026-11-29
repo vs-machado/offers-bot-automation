@@ -51,7 +51,7 @@ export function SelectField({
         aria-label={ariaLabel}
         data-slot="select-trigger"
         className={cn(
-          "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 text-base text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:text-sm",
+          "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-field px-3 text-base text-foreground transition-colors hover:bg-hover focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none sm:text-[13px]",
           className,
         )}
       >
@@ -68,11 +68,11 @@ export function SelectField({
           sideOffset={8}
           align="start"
           alignItemWithTrigger={false}
-          className="z-50 outline-none"
+          className="z-70 outline-none"
         >
           <Select.Popup
             data-slot="select-content"
-            className="max-h-[min(var(--available-height),24rem)] w-(--anchor-width) min-w-40 overflow-y-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+            className="max-h-[min(var(--available-height),24rem)] w-(--anchor-width) min-w-[min(10rem,var(--available-width))] max-w-(--available-width) overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-sm outline-none"
           >
             <Select.List>
               {options.map((option) => (
@@ -81,7 +81,7 @@ export function SelectField({
                   value={option.value}
                   className="relative flex min-h-11 cursor-default items-center gap-2 rounded-lg py-2 pl-3 pr-9 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                 >
-                  <Select.ItemText>{option.label}</Select.ItemText>
+                  <Select.ItemText className="min-w-0 wrap-anywhere">{option.label}</Select.ItemText>
                   <Select.ItemIndicator className="absolute right-3">
                     <Check aria-hidden="true" className="size-4" />
                   </Select.ItemIndicator>

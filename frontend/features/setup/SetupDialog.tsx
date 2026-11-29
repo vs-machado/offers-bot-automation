@@ -339,7 +339,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
     <>
       <div className="w-full max-w-sm space-y-3">
         <Button
-          className="h-12 w-full gap-3 bg-primary px-7 text-base font-bold text-primary-foreground shadow-[0_14px_30px_rgba(22,163,74,0.18)] transition-colors hover:bg-primary/90 active:translate-y-px dark:shadow-none sm:w-43"
+          className="h-11 w-full gap-2 sm:w-auto"
           onClick={openDialog}
           type="button"
         >
@@ -352,17 +352,17 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
         <div
           aria-labelledby="setup-dialog-title"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-60 flex items-center justify-center bg-(--overlay) p-2 sm:p-4"
           role="dialog"
         >
           <div
-            className={`relative flex w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-[0_30px_120px_rgba(15,23,42,0.35)] dark:border-white/10 dark:bg-[#0c1414] ${
+            className={`relative flex w-full max-w-6xl flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground ${
               screen === "sources" ? "h-[min(94dvh,880px)]" : "max-h-[min(94dvh,880px)]"
             }`}
           >
             <style>{`
               @keyframes setup-screen-slide {
-                from { opacity: 0; transform: translateX(18px); }
+                 from { opacity: 0; transform: translateX(8px); }
                 to { opacity: 1; transform: translateX(0); }
               }
               .setup-screen-slide { animation: setup-screen-slide .24s ease-out both; }
@@ -370,7 +370,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                 .setup-screen-slide { animation: none; }
               }
             `}</style>
-            <div className="flex items-start justify-between gap-4 p-5 pb-0">
+            <div className="flex items-start justify-between gap-2 p-3 pb-0 sm:gap-4 sm:p-5 sm:pb-0">
               <div className="flex min-w-0 items-start gap-3">
                 {screen !== "destination" ? (
                   <Button
@@ -386,7 +386,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                 ) : null}
                 <div className="min-w-0">
                   {screen !== "sources" ? (
-                    <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                    <div className="inline-flex items-center gap-1.5 rounded-md bg-success-soft px-2 py-1 text-xs font-medium text-primary-text">
                       {screen === "destination" ? (
                         <Send className="size-3.5" />
                       ) : (
@@ -398,14 +398,14 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                   <h2
                     className={
                       screen === "sources"
-                        ? "text-2xl font-black tracking-tight md:text-3xl"
-                        : "mt-4 text-2xl font-black tracking-tight md:text-3xl"
+                        ? "text-lg font-semibold tracking-tight sm:text-2xl"
+                        : "mt-2 text-lg font-semibold tracking-tight sm:text-2xl"
                     }
                     id="setup-dialog-title"
                   >
                     {headerTitle}
                   </h2>
-                  <p className="mt-2 max-w-2xl text-sm/6 text-muted-foreground">
+                  <p className="mt-1 max-w-2xl text-xs/relaxed text-secondary-foreground sm:text-sm">
                     {headerDescription}
                   </p>
                 </div>
@@ -422,7 +422,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
               </Button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-5 pt-0">
+            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-3 pt-0 sm:p-5 sm:pt-0">
             {screen === "destination" ? (
               <>
                 <div className="mt-5"><DestinationRouting destinations={savedDestinations} saveDestination={saveDestinationCategories} disabled={status === "saving"} /></div>
@@ -447,7 +447,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                   <Button disabled={!canGoToProviders || status === "saving"} onClick={goToProviders}>Configurar afiliados <ArrowRight className="size-4" /></Button>
                 </div> : <>
                 <div className="setup-screen-slide mt-6 grid gap-4 lg:grid-cols-[1fr_0.95fr]" key="destination-screen">
-                  <div className="rounded-3xl border border-border bg-muted/35 p-4 dark:border-white/10 dark:bg-white/3">
+                   <div className="min-w-0 rounded-xl border bg-card p-4">
                     <p className="text-sm font-bold">Como adicionar o bot</p>
                     <ol className="mt-4 space-y-3 text-sm/6 text-muted-foreground">
                       {setupSteps.map((step) => (
@@ -459,7 +459,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                     </ol>
                   </div>
 
-                  <div className="rounded-3xl border border-border bg-muted/35 p-4 dark:border-white/10 dark:bg-white/3">
+                   <div className="min-w-0 rounded-xl border bg-card p-4">
                     <p className="text-sm font-bold">Como encontrar o ID do grupo ou canal</p>
                     <ol className="mt-4 space-y-3 text-sm/6 text-muted-foreground">
                       {chatIdSteps.map((step) => (
@@ -493,7 +493,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                       ID do grupo ou canal de publicação
                     </span>
                     <input
-                      className="h-12 w-full rounded-2xl border border-border bg-background px-4 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10 dark:border-white/10 dark:bg-white/4"
+                       className="h-11 w-full min-w-0 rounded-lg border border-input bg-field px-3 text-base text-foreground sm:text-sm"
                       inputMode="text"
                       onChange={(event) => setChatId(event.target.value)}
                       placeholder="Exemplo: -1001234567890"
@@ -524,7 +524,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                       Salvar grupo ou canal
                     </Button>
                     <Button
-                      className="h-12 gap-2 bg-primary px-6 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+                       className="h-11 gap-2"
                       onClick={goToProviders}
                       type="button"
                     >
@@ -537,7 +537,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
             ) : screen === "providers" ? (
               <div className="setup-screen-slide mt-6 grid gap-5 lg:grid-cols-[260px_1fr]" key="providers-screen">
                 <div className="space-y-3">
-                  <div className="rounded-3xl border border-border bg-muted/35 p-4 dark:border-white/10 dark:bg-white/3">
+                   <div className="min-w-0 rounded-xl border bg-card p-4">
                     <p className="text-sm font-bold">Programas configurados</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {connectedProviderTypes.length > 0 ? (
@@ -545,7 +545,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                           const connectedProvider = providers.find((item) => item.type === providerType);
                           return (
                             <span
-                              className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary"
+                               className="inline-flex items-center gap-1.5 rounded-md bg-success-soft px-2 py-1 text-xs font-medium text-primary-text"
                               key={providerType}
                             >
                               <Check className="size-3" /> {connectedProvider?.name ?? providerType}
@@ -590,7 +590,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                 </div>
 
                 <div className="space-y-4">
-                  <form className="rounded-3xl border border-border bg-muted/25 p-4 dark:border-white/10 dark:bg-white/3" onSubmit={handleProviderSubmit}>
+                   <form className="min-w-0 rounded-xl border bg-card p-4" onSubmit={handleProviderSubmit}>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div>
                         <p className="text-lg font-black tracking-tight">{provider.name}</p>
@@ -599,7 +599,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                         </p>
                       </div>
                       {connectedProviderTypes.includes(provider.type) ? (
-                        <span className="w-fit rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                         <span className="w-fit rounded-md bg-success-soft px-2 py-1 text-xs font-medium text-primary-text">
                           Configurado
                         </span>
                       ) : null}
@@ -612,7 +612,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                             {field.label}{field.required ? " *" : ""}
                           </span>
                           <input
-                            className="h-12 w-full rounded-2xl border border-border bg-background px-4 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10 dark:border-white/10 dark:bg-white/4"
+                             className="h-11 w-full min-w-0 rounded-lg border border-input bg-field px-3 text-base text-foreground sm:text-sm"
                             onChange={(event) =>
                               setProviderData((current) => ({
                                 ...current,
@@ -660,7 +660,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                         : "Configure pelo menos um programa de afiliados para continuar."}
                     </p>
                     <Button
-                      className="h-12 gap-2 bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90"
+                       className="h-11 gap-2"
                       onClick={finishProviderSetup}
                       type="button"
                     >
@@ -686,7 +686,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                     }}
                     disabled={status === "saving" || isCompleting}
                   />
-                  <div className="flex flex-col gap-3 border-t border-border bg-transparent p-4 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
+                   <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-center sm:justify-between">
                     {message ? (
                       <p
                         className={
@@ -703,7 +703,7 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
                       </p>
                     )}
                     <Button
-                      className="h-12 shrink-0 gap-2 bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90"
+                       className="h-11 gap-2"
                       disabled={status === "saving" || !canSaveSources || isCompleting}
                       onClick={saveSourceGroups}
                       type="button"
@@ -716,9 +716,9 @@ export function SetupDialog({ hasEnabledDestination, destinations, configs }: Se
             ) : null}
             </div>
             {isCompleting ? (
-              <div className="absolute inset-0 z-10 flex items-center justify-center bg-card/95 p-6 text-center backdrop-blur-sm dark:bg-[#0c1414]/95">
+               <div className="absolute inset-0 z-10 flex items-center justify-center bg-popover p-6 text-center">
                 <div className="max-w-md space-y-4">
-                  <span className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/20">
+                   <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-success-soft text-primary-text">
                     <Check className="size-8" />
                   </span>
                   <div>

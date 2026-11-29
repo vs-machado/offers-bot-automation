@@ -140,11 +140,11 @@ export function SettingsEditor({
             key={selectedProvider}
             defaultValue={selectedProvider}
             orientation="vertical"
-            className="grid items-start gap-4 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-6"
+            className="grid min-w-0 items-start gap-4 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-5"
           >
             <Tabs.List
               aria-label="Lojas de afiliados"
-              className="flex flex-col gap-1 rounded-xl border bg-card p-2"
+              className="grid grid-cols-2 gap-1 rounded-xl border bg-card p-2 md:grid-cols-1"
             >
               {affiliateProviders.map((provider) => {
                 const isConfigured = settings.configs.some(
@@ -154,10 +154,10 @@ export function SettingsEditor({
                   <Tabs.Tab
                     key={provider.type}
                     value={provider.type}
-                    className="flex min-h-16 items-center gap-3 rounded-lg p-3 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-active:bg-primary/10 data-active:text-primary"
+                    className="flex min-h-12 min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-hover data-active:bg-success-soft data-active:text-primary-text"
                   >
                     <span className="flex-1">
-                      <span className="block text-sm font-semibold">
+                      <span className="block text-[13px] font-semibold">
                         {provider.name}
                       </span>
                       <span className="mt-1 block text-xs text-muted-foreground">

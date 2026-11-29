@@ -21,14 +21,14 @@ export function AffiliateLinkActions({ url }: { url: string | null }) {
 
   if (!url) {
     return (
-      <p className="mt-3 text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Link comissionado indisponível.
       </p>
     );
   }
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="outline" className="min-h-11" onClick={copyLink}>
         {status === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
         Copiar link comissionado
@@ -37,13 +37,13 @@ export function AffiliateLinkActions({ url }: { url: string | null }) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}
+        className={cn(buttonVariants(), "min-h-11")}
         aria-label="Abrir oferta em nova aba"
       >
         <ExternalLink aria-hidden="true" />
         Abrir oferta
       </a>
-      <span role="status" className="text-xs text-muted-foreground">
+      <span role="status" className={status === "copied" ? "w-full text-xs text-primary-text" : "sr-only"}>
         {status === "copied" ? "Link copiado!" : null}
       </span>
       {status === "error" ? (

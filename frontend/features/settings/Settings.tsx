@@ -25,10 +25,10 @@ export async function Settings({ section }: { section: SettingsSection }) {
   return (
     <>
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
           {title}
         </h1>
-        <p className="mt-2 max-w-prose text-sm/relaxed text-muted-foreground sm:text-base">
+        <p className="mt-1 max-w-prose text-[13px]/relaxed text-secondary-foreground">
           {description} Alterações entram em vigor em até 30 segundos.
         </p>
       </header>

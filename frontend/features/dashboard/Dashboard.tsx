@@ -65,22 +65,22 @@ export async function Dashboard() {
 
   return (
     <>
-      <div className="mb-6 flex shrink-0 flex-wrap items-start justify-between gap-4">
+      <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
             {isConfigured ? "Visão geral" : "Configure sua automação"}
           </h1>
-          <p className="mt-2 max-w-prose text-sm/relaxed text-muted-foreground sm:text-base">
+          <p className="mt-1 max-w-prose text-[13px]/relaxed text-secondary-foreground">
             {isConfigured
               ? "Suas ofertas, destinos e publicações em um só lugar."
               : "Três passos para começar a publicar ofertas com seus links de afiliado."}
           </p>
         </div>
         {isConfigured ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-secondary-foreground tabular-nums">
             <Link
               href="/settings/destinations"
-              className="inline-flex min-h-11 items-center gap-2 underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-md border bg-card px-2.5 hover:bg-hover hover:text-foreground"
             >
               <UsersRound aria-hidden="true" className="size-4" />
               {enabledDestinations.length}{" "}
