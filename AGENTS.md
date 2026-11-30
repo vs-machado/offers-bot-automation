@@ -58,10 +58,12 @@ Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 
 - Never push directly to `master`. All changes reach `master` through a pull
   request that passes the required `quality` check.
-- A request to commit, push, and rebase onto `master` means: commit on the
-  working branch, fetch `origin`, rebase that branch onto `origin/master`, and
-  push only the working branch. Verify the destination branch before pushing.
-- Open or merge a pull request only when explicitly requested.
+- A request for `commit push rebase` authorizes the full workflow: commit on
+  the working branch, fetch `origin`, rebase onto `origin/master`, verify the
+  push target, and push only the working branch. Open or reuse a pull request
+  targeting `master`. Once `quality` passes and branch protections are met,
+  use GitHub's **Rebase and merge** and verify the PR was merged.
+- Otherwise, open or merge a pull request only when explicitly requested.
 
 ## 4. Handling Test Failures
 **IMPORTANT:** If a test that was previously working begins to fail:
