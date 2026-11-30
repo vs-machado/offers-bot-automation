@@ -54,6 +54,15 @@ When committing, use `git add -A` to stage all changes. Use conventional commits
 ```
 Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 
+### Protected `master` branch
+
+- Never push directly to `master`. All changes reach `master` through a pull
+  request that passes the required `quality` check.
+- A request to commit, push, and rebase onto `master` means: commit on the
+  working branch, fetch `origin`, rebase that branch onto `origin/master`, and
+  push only the working branch. Verify the destination branch before pushing.
+- Open or merge a pull request only when explicitly requested.
+
 ## 4. Handling Test Failures
 **IMPORTANT:** If a test that was previously working begins to fail:
 - **Analyze:** Check if the failure was caused by a recent code change or a change in external API behavior.
