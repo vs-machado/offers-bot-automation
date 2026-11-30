@@ -35,6 +35,7 @@ from .parser import (
     is_shopee_url,
     normalize_price_label,
     select_product_title,
+    split_title_quantity,
 )
 from .shopee import ShopeeClient
 from .store import OfferStore
@@ -402,6 +403,13 @@ def format_coupon_bulletin_offer(offer: Offer, affiliate_url: str) -> str | None
     return None
 
 
+def _title_with_installments(title: str, installment: str) -> str:
+    if not installment:
+        return title
+    quantity, product = split_title_quantity(title)
+    return f"{quantity + ' ' if quantity else ''}[{installment}] {product}"
+
+
 def format_llm_offer(offer: Offer, affiliate_url: str) -> str:
     if not offer.llm_result:
         return ""
@@ -538,9 +546,7 @@ def format_llm_offer(offer: Offer, affiliate_url: str) -> str:
         parts = []
         if title:
             t = URL_RE.sub("", title).strip()
-            if installment:
-                t = f"[{installment.upper()}] {t}"
-            parts.append(t)
+            parts.append(_title_with_installments(t, installment.upper()))
 
         if price:
             price_block = f"💰 {price}"
@@ -589,9 +595,7 @@ def format_offer(offer: Offer, affiliate_url: str) -> str:
     shipping = extract_shipping_info(offer.original_text)
     app_only = extract_app_only_note(offer.original_text)
     if title:
-        if offer.installment_info:
-            title = f"[{offer.installment_info}] {title}"
-        parts.append(f"{title}")
+        parts.append(_title_with_installments(title, offer.installment_info or ""))
     if price:
         price_block = f"💰 {price}"
         if card_price:

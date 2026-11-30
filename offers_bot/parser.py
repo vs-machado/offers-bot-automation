@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import asyncio
 import re
+import unicodedata
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -55,6 +56,7 @@ CARD_PRICE_RE = re.compile(
 INSTALLMENT_RE = re.compile(
     r"\b(\d{1,2})\s*x\s*(?:de\s+(?:R\$\s*)?[\d.,]+\s+)?sem\s+juros\b", re.IGNORECASE
 )
+TITLE_QUANTITY_RE = re.compile(r"^([1-9][0-9]*\s*[x×])\s+(?=\w)", re.IGNORECASE)
 FREE_SHIPPING_RE = re.compile(
     r"^[^\w\n]*(?:com\s+)?(frete\s+gr[áa]tis\b.*)$", re.IGNORECASE
 )
@@ -539,7 +541,7 @@ def normalize_price_label(price: str | None) -> str | None:
 
 
 def select_product_title(text: str, *candidates: str | None) -> str | None:
-    """Validate preferred titles, falling back to source lines when only notices remain."""
+    """Validate preferred titles and retain explicit counts from their source lines."""
     for candidate in candidates:
         if not candidate:
             continue
@@ -547,8 +549,42 @@ def select_product_title(text: str, *candidates: str | None) -> str | None:
         if PRICE_STOCK_NOTICE_RE.search(title):
             title = clean_title_candidate(title)
         if title:
-            return truncate_title(title)
+            return truncate_title(_restore_title_quantity(text, title))
     return extract_title(text)
+
+
+def split_title_quantity(title: str) -> tuple[str, str]:
+    """Separate an explicit leading multiplier from the rest of a product title."""
+    match = TITLE_QUANTITY_RE.match(title)
+    return (match[1], title[match.end() :]) if match else ("", title)
+
+
+def _title_words(title: str) -> list[str]:
+    normalized = unicodedata.normalize("NFKD", title.casefold())
+    folded = "".join(char for char in normalized if not unicodedata.combining(char))
+    return re.findall(r"[^\W_]+", folded)
+
+
+def _restore_title_quantity(text: str, title: str) -> str:
+    """Restore a missing leading count only when matching source titles agree."""
+    if TITLE_QUANTITY_RE.match(title) or not re.search(r"[0-9]\s*[x×]", text, re.I):
+        return title
+    words = _title_words(title)
+    if not words:
+        return title
+
+    counts = set()
+    for line in text.splitlines():
+        quantity, product = split_title_quantity(clean_title_candidate(line))
+        source_words = _title_words(product)
+        if words == source_words or (
+            len(words) > 1 and source_words[: len(words)] == words
+        ):
+            counts.add("".join(quantity.lower().replace("×", "x").split()))
+
+    if len(counts) == 1 and (quantity := counts.pop()):
+        return f"{quantity} {title}"
+    return title
 
 
 def extract_title(text: str) -> str | None:

@@ -195,7 +195,7 @@ FIELD RULES:
 
 REQUIRED QUANTITY AND CART INSTRUCTIONS:
 - Preserve any quantity required to obtain the offer in product.purchase_instructions. This is essential deal content, never advertising or noise.
-- A number or Nx prefix in a product title does not by itself mean units to add. Preserve counts that describe the item in title, e.g. "5 Potes Herméticos", "5x Potes Herméticos", or "Kit com 6 peças", with purchase_instructions = null when there is no separate purchase condition.
+- Preserve quantities written as part of the product name in title, including a leading Nx or number. Keep them even when there is also a cart instruction. A count in a title does not by itself establish a cart requirement; leave purchase_instructions null unless the source states one.
 - Decide from the meaning of the whole offer whether the shopper must buy multiple sellable units to get the stated price. A unit price does not establish a minimum purchase by itself. If the quantity could simply describe the package, keep it in title and leave purchase_instructions null.
 - Contrast: "5 Potes Herméticos — R$ 29,90" describes one product and has no cart instruction. If the same offer says "Para chegar nesse preço, adicione 2 kits ao carrinho", keep the 5 in title and set purchase_instructions to "Adicionar 2 kits ao carrinho".
 - Recognize purchase conditions anywhere in the offer, however they are phrased. For the corresponding product, preserve the exact quantity, minimum, and any required combination in purchase_instructions when the source says they are needed to get the deal.
