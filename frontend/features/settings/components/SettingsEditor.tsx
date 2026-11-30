@@ -12,8 +12,7 @@ import { useSettings } from "@/features/settings/hooks/use-settings";
 import type { SettingsData, SettingsSection } from "@/features/settings/types";
 import { affiliateProviders } from "@/lib/affiliate-providers";
 import { SourceGroups } from "@/features/source-groups/SourceGroups";
-import { DestinationRouting } from "@/features/offer-routing/DestinationRouting";
-import { GamingOfferSettings } from "@/features/offer-routing/GamingOfferSettings";
+import { GamingOfferSettings, GamingPolicyProvider } from "@/features/offer-routing/GamingOfferSettings";
 
 export function SettingsEditor({
   initialData,
@@ -54,19 +53,13 @@ export function SettingsEditor({
         ) : null}
       </div>
       {section === "destinations" ? (
-        <div className="space-y-6">
-          <DestinationRouting destinations={settings.destinations.filter((destination) => destination.platform !== "whatsapp")} saveDestination={settings.saveDestination} disabled={Boolean(settings.busy)} />
-          <DestinationSettings
-            settings={{
-              ...settings,
-              destinations: settings.destinations.filter(
-                (destination) => destination.platform !== "whatsapp",
-              ),
-            }}
-          />
-          <WhatsAppSettings />
-          <GamingOfferSettings />
-        </div>
+        <GamingPolicyProvider>
+          <div className="space-y-6">
+            <DestinationSettings settings={settings} />
+            <WhatsAppSettings />
+            <GamingOfferSettings />
+          </div>
+        </GamingPolicyProvider>
       ) : null}
       {section === "sources" ? (
         <Card id="sources" className="gap-0 overflow-hidden py-0">

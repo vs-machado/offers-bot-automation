@@ -1,8 +1,9 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Popover } from "@base-ui/react/popover";
-import { Check, CircleHelp, Copy, Ticket, X } from "lucide-react";
+import { Check, Copy, Ticket, X } from "lucide-react";
+import Link from "next/link";
 import { useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
+import { HelpPopover } from "@/components/ui/help-popover";
 import { AffiliateLinkActions } from "@/features/dashboard/components/AffiliateLinkActions";
 import { DeliveryRow } from "@/features/dashboard/components/DeliveryRow";
 import { ManualPostAction } from "@/features/dashboard/components/ManualPostAction";
@@ -82,16 +83,10 @@ export function PublicationDetails({ publication, open, onOpenChange, onClosed, 
                   {detail.queueTime && (
                     <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
                       <span>Tempo até a fila: <strong className="font-medium text-foreground">{detail.queueTime}</strong></span>
-                      <Popover.Root>
-                        <Popover.Trigger render={<Button variant="ghost" size="icon-xs" aria-label="O que significa tempo até a fila?" />}><CircleHelp aria-hidden="true" /></Popover.Trigger>
-                        <Popover.Portal container={panel}>
-                          <Popover.Positioner align="start" sideOffset={6} className="z-70">
-                            <Popover.Popup className="max-w-[min(16rem,var(--available-width))] rounded-lg border bg-popover px-3 py-2 text-xs/relaxed text-popover-foreground shadow-sm">
-                              <Popover.Description>Tempo entre o recebimento da oferta no Telegram e sua entrada na fila do primeiro destino. Esse valor não inclui a espera na fila nem o tempo de envio.</Popover.Description>
-                            </Popover.Popup>
-                          </Popover.Positioner>
-                        </Popover.Portal>
-                      </Popover.Root>
+                      <HelpPopover label="O que significa tempo até a fila?" container={panel}>
+                        <p>Tempo entre o recebimento da oferta no Telegram e sua entrada na fila do primeiro destino. Não inclui a espera na fila nem o envio.</p>
+                        <p>Se esse tempo estiver alto com frequência, recomendamos testar modelos mais rápidos no menu <Link href="/settings/models" className="font-medium text-primary underline underline-offset-2">Modelos de IA</Link>.</p>
+                      </HelpPopover>
                     </div>
                   )}
                 </section>

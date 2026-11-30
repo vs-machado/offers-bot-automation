@@ -123,7 +123,7 @@ export function WorkspaceShell({
               "mx-auto min-w-0 w-full max-w-360 p-4 sm:px-6 2xl:px-8",
               isDashboard
                 ? "flex flex-1 flex-col lg:min-h-0"
-                : "space-y-5 max-sm:[&_input:not([type=checkbox])]:text-base max-sm:[&_button]:min-h-11 max-sm:[&_input:not([type=checkbox])]:min-h-11",
+                : "space-y-5 max-sm:[&_input:not([type=checkbox],[type=radio])]:text-base max-sm:[&_button]:min-h-11 max-sm:[&_input:not([type=checkbox],[type=radio])]:min-h-11",
             )}
           >
             {children}

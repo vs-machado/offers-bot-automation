@@ -1,47 +1,45 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { DestinationSummary } from "@/shared/contracts/user-config";
-import { getGamingSettings, saveGamingPolicy } from "../api/gaming-policy-client";
+import { useEffect, useRef, useState } from "react";
+import { getGamingPolicy, saveGamingPolicy } from "../api/gaming-policy-client";
 import type { GamingPolicy } from "../types";
 
 export function useGamingPolicy() {
   const [policy, setPolicy] = useState<GamingPolicy>({ platforms: {}, destinations: {} });
-  const [destinations, setDestinations] = useState<DestinationSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [savingScope, setSavingScope] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [feedback, setFeedback] = useState<{ scope: string; text: string; error?: boolean } | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const lock = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    getGamingSettings(controller.signal).then(([loaded, owned]) => {
+    getGamingPolicy(controller.signal).then((loaded) => {
       if (controller.signal.aborted) return;
-      // Remove obsolete overrides for destinations deleted since the last save.
-      const ids = new Set(owned.map((destination) => destination.chat_id));
-      setPolicy({ ...loaded, destinations: Object.fromEntries(Object.entries(loaded.destinations).filter(([id]) => ids.has(id))) });
-      setDestinations(owned);
-      setError("");
+      setPolicy(loaded);
+      setLoadError("");
     }).catch((cause: unknown) => {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Não foi possível carregar o filtro gamer.");
+      if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "Não foi possível carregar o filtro gamer.");
     }).finally(() => {
       if (!controller.signal.aborted) setIsLoading(false);
     });
     return () => controller.abort();
   }, [loadAttempt]);
 
-  async function save() {
-    setIsSaving(true);
-    setError("");
-    setMessage("");
+  async function save(scope: string, next: GamingPolicy, chatId?: string) {
+    if (lock.current) return;
+    lock.current = true;
+    setSavingScope(scope);
+    setFeedback(null);
     try {
-      setPolicy(await saveGamingPolicy(policy));
-      setMessage("Filtro gamer salvo. As novas regras valem também para ofertas aguardando envio.");
+      setPolicy(await saveGamingPolicy(next, chatId));
+      setFeedback({ scope, text: "Regra salva. Vale também para ofertas aguardando envio." });
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível salvar o filtro gamer.");
+      setFeedback({ scope, text: cause instanceof Error ? cause.message : "Não foi possível salvar o filtro gamer.", error: true });
     } finally {
-      setIsSaving(false);
+      lock.current = false;
+      setSavingScope(null);
     }
   }
 
@@ -50,5 +48,5 @@ export function useGamingPolicy() {
     setLoadAttempt((value) => value + 1);
   }
 
-  return { policy, setPolicy, destinations, isLoading, isSaving, error, message, save, retry };
+  return { policy, isLoading, savingScope, loadError, feedback, save, retry };
 }
