@@ -15,13 +15,14 @@ async function request<T>(path: string, signal?: AbortSignal, body?: GamingPolic
   return data as T;
 }
 
-export function getGamingSettings(signal: AbortSignal) {
-  return Promise.all([
-    request<GamingPolicy>("gaming-policy", signal),
-    request<DestinationSummary[]>("destinations", signal),
-  ]);
+export function getGamingPolicy(signal: AbortSignal) {
+  return request<GamingPolicy>("gaming-policy", signal);
 }
 
-export function saveGamingPolicy(policy: GamingPolicy) {
-  return request<GamingPolicy>("gaming-policy", undefined, policy);
+export async function saveGamingPolicy(policy: GamingPolicy, chatId?: string) {
+  if (!Object.keys(policy.destinations).length && !chatId) return request<GamingPolicy>("gaming-policy", undefined, policy);
+  const owned = new Set((await request<DestinationSummary[]>("destinations")).map((destination) => destination.chat_id));
+  if (chatId && !owned.has(chatId)) throw new Error("Este destino não está mais cadastrado.");
+  const destinations = Object.fromEntries(Object.entries(policy.destinations).filter(([id]) => owned.has(id)));
+  return request<GamingPolicy>("gaming-policy", undefined, { ...policy, destinations });
 }
