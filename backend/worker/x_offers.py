@@ -41,6 +41,36 @@ ACCESSORY_OR_PART = re.compile(
     r"\b(?:capa|pelicula|suporte|carregador|adaptador|cabo|refil|reposicao|avulso|"
     r"peca|pecas|filtro|controle\s+remoto|somente\s+a\s+jarra)\s+(?:para|compativel\s+com|de)\b"
 )
+PRODUCT_HASHTAGS = (
+    (r"iphone\b", "iPhone"),
+    (r"(?:smartphone|celular)\b", "Smartphone"),
+    (r"(?:notebook|laptop)\b", "Notebook"),
+    (r"tablet\b", "Tablet"),
+    (r"smartwatch\b", "Smartwatch"),
+    (r"monitor\b", "Monitor"),
+    (r"smart\s+tv\b", "SmartTV"),
+    (r"tv\b", "TV"),
+    (r"console\b", "Console"),
+    (r"headset\b", "Headset"),
+    (r"fone(?:s)?\s+(?:de\s+ouvido|bluetooth)\b", "FoneDeOuvido"),
+    (r"air\s*fryer\b", "AirFryer"),
+    (r"fritadeira\b", "Fritadeira"),
+    (r"cafeteira\b", "Cafeteira"),
+    (r"liquidificador\b", "Liquidificador"),
+    (r"(?:robo\s+aspirador|aspirador)\b", "Aspirador"),
+    (r"lava\s+loucas\b", "LavaLoucas"),
+    (r"(?:lavadora|lava\s+e\s+seca)\b", "Lavadora"),
+    (r"(?:geladeira|refrigerador)\b", "Geladeira"),
+    (r"freezer\b", "Freezer"),
+    (r"micro[\s-]?ondas\b", "Microondas"),
+    (r"ar[\s-]+condicionado\b", "ArCondicionado"),
+)
+PRODUCT_BRANDS = re.compile(
+    r"\b(?:Samsung|Apple|Motorola|Xiaomi|Lenovo|Dell|Asus|Acer|HP|LG|Sony|"
+    r"Philips|Electrolux|Brastemp|Consul|Mondial|Britania|Oster|Arno|"
+    r"Nespresso|Nintendo|JBL|Logitech)\b",
+    re.I,
+)
 
 
 @dataclass(frozen=True)
@@ -201,6 +231,39 @@ def _buffer_caption(text: str, link: str) -> str | None:
     return text if weight + 23 <= 280 else None
 
 
+def add_product_hashtags(text: str, title: str) -> str:
+    """Append up to two fixed product tags to X copy without truncating or repeating it.
+
+    Unknown products, existing hashtag copy and captions without room stay intact.
+    URLs count as 23 characters; other characters use the conservative X bound.
+    """
+    if re.search(r"(?<!\w)#\w+", text) or not is_featured_product(title):
+        return text
+    normalized = "".join(
+        char
+        for char in unicodedata.normalize("NFKD", title.casefold())
+        if not unicodedata.combining(char)
+    )
+    tags = []
+    for pattern, tag in PRODUCT_HASHTAGS:
+        if re.match(pattern, normalized):
+            tags.append(tag)
+            break
+    if not tags:
+        return text
+    if brand := PRODUCT_BRANDS.search(title):
+        tags.append(brand[0])
+    added = []
+    for tag in tags:
+        if tag.casefold() in {value.casefold() for value in added}:
+            continue
+        candidate = text + "\n\n" + " ".join(f"#{value}" for value in [*added, tag])
+        weighted = re.sub(r"https?://[^\s]+", "x" * 23, candidate)
+        if sum(1 if ord(char) < 0x1100 else 2 for char in weighted) <= 280:
+            added.append(tag)
+    return text + "\n\n" + " ".join(f"#{tag}" for tag in added) if added else text
+
+
 def _media_origin() -> str:
     origin = os.getenv("X_OFFERS_MEDIA_ORIGIN", "").strip().rstrip("/")
     if _web_url(origin) and not any(urlsplit(origin)[2:]):
@@ -298,7 +361,7 @@ def reserve(
                 (offer.delivery_id, offer.key, now),
             ).fetchone()
             if claimed:
-                return offer, text
+                return offer, add_product_hashtags(text, offer.title)
     return None
 
 
