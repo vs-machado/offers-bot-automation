@@ -6,8 +6,13 @@ For unattended posting without X API credits or AI tokens, see
 X**, verify the deal and selected account, then click **Post** yourself.
 Use a pinned welcome post explaining what followers will get and linking to
 VSM's landing page. Lead with product and the advertised price. Skip generic
-hooks, unverified savings claims, and trending hashtags. For a manual post,
-one topical hashtag is reasonable if it helps people find the deal.
+hooks, unverified savings claims, and trending hashtags. Reserved X posts and
+review drafts append up to two relevant hashtags from fixed product-category
+rules and brands explicitly present in the product title (for example,
+`#Smartphone #Samsung`). Unknown products receive none. Tags are omitted when
+they do not fit the conservative 280-character limit; existing hashtag copy is
+left intact. No trend lookup or AI generation is used. Product deduplication
+remains based on the original product identity, independent of hashtags.
 
 ## Shared setup and draft preview
 
@@ -83,8 +88,10 @@ field empty to keep the saved key, or enter a replacement and save. For an
 environment-managed installation, use `X_OFFERS_MODE=buffer` with the shared
 source settings, `X_OFFERS_BUFFER_API_KEY`, and `X_OFFERS_BUFFER_CHANNEL_ID`.
 
-Buffer posts keep the delivered caption verbatim: product name, price, line
-breaks, affiliate product link, and ad disclosure. The product image is an X
+Buffer posts keep the delivered caption as a verbatim prefix: product name,
+price, line breaks, affiliate product link, and ad disclosure. Only the X copy
+gets the optional hashtag suffix; other platforms and stored source captions
+are unchanged. The product image is an X
 photo attachment. Eligible offers need both a caption that fits a standard
 280-character X post and an image available to Buffer over public HTTPS. Buffer
 skips offers without either, instead of posting shortened or text-only copy.
