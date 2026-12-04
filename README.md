@@ -46,9 +46,9 @@ flowchart LR
     H --> HD[Groups and channels]
 ```
 
-**Sources and destinations are independent:** offers currently originate from
-Telegram, even when a user publishes exclusively to WhatsApp. Users do not need
-to create a bot or authenticate a Telegram reader account.
+**Sources and destinations are independent:** offers come from the Telegram catalog
+or an opt-in official Shopee Affiliate API feed. Either can publish exclusively to
+WhatsApp. Users do not need to create a bot or authenticate a Telegram reader account.
 
 ## Documentation
 

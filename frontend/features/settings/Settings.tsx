@@ -10,7 +10,7 @@ const sections = {
   },
   sources: {
     title: "Origens de ofertas",
-    description: "Escolha os grupos do Telegram de onde o bot vai copiar ofertas.",
+    description: "Escolha grupos do Telegram ou ative a fonte oficial da Shopee.",
   },
   affiliates: {
     title: "Afiliados",

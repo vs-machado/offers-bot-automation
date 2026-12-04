@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
-import time
-from typing import Any
 
 import httpx
+
+from backend.app.core.shopee_api import ShopeeAPI
 
 from .models import AffiliateLink
 from .parser import extract_shopee_ids
@@ -14,7 +12,7 @@ from .parser import extract_shopee_ids
 LOGGER = logging.getLogger(__name__)
 
 
-class ShopeeClient:
+class ShopeeClient(ShopeeAPI):
     def __init__(
         self,
         app_id: str,
@@ -22,9 +20,7 @@ class ShopeeClient:
         client: httpx.Client | None = None,
         resolver_client: httpx.Client | None = None,
     ) -> None:
-        self._app_id = app_id
-        self._app_secret = app_secret
-        self._client = client or httpx.Client(timeout=30)
+        super().__init__(app_id, app_secret, client)
         self._resolver_client = resolver_client or httpx.Client(
             timeout=25,
             follow_redirects=True,
@@ -35,7 +31,6 @@ class ShopeeClient:
                 ),
             },
         )
-        self._endpoint = "https://open-api.affiliate.shopee.com.br/graphql"
 
     def ready(self) -> bool:
         return bool(self._app_id and self._app_secret)
@@ -88,68 +83,11 @@ class ShopeeClient:
             raise RuntimeError("Shopee API did not return a short link")
         return short_url
 
-    def conversion_pages(self, start: int, end: int):
-        """Read bounded report pages, preserving the upstream scroll cursor."""
-        cursor = None
-        seen = set()
-        for _ in range(8):
-            scroll = f",scrollId:{json.dumps(cursor)}" if cursor else ""
-            query = (
-                f"{{conversionReport(purchaseTimeStart:{start},purchaseTimeEnd:{end},limit:500{scroll})"
-                "{nodes{conversionId utmContent totalCommission orders{orderId orderStatus}}"
-                " pageInfo{hasNextPage scrollId}}}"
-            )
-            page = self._api_request(query)["conversionReport"]
-            yield from page["nodes"]
-            if not page["pageInfo"]["hasNextPage"]:
-                return
-            cursor = page["pageInfo"].get("scrollId")
-            if not cursor or cursor in seen:
-                raise RuntimeError(
-                    "Shopee conversion report returned an invalid cursor"
-                )
-            seen.add(cursor)
-        raise RuntimeError("Shopee conversion report exceeds the page limit")
-
     def close(self) -> None:
-        """Release HTTP connections after a short-lived API operation."""
-        self._client.close()
+        """Release API and link resolver HTTP connections."""
+        super().close()
         if self._resolver_client is not self._client:
             self._resolver_client.close()
-
-    def _api_request(
-        self, query: str, variables: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
-        timestamp = int(time.time())
-        payload = {
-            "query": query.strip(),
-            "variables": variables or {},
-            "operationName": None,
-        }
-        body_str = json.dumps(payload, separators=(",", ":"))
-        signature = self._generate_signature(timestamp, body_str)
-
-        authorization = f"SHA256 Credential={self._app_id},Timestamp={timestamp},Signature={signature}"
-
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": authorization,
-        }
-
-        LOGGER.debug("Shopee API Request: %s", body_str)
-        response = self._client.post(self._endpoint, headers=headers, content=body_str)
-        response.raise_for_status()
-
-        result = response.json()
-        if "errors" in result:
-            LOGGER.error("Shopee API Errors: %s", result["errors"])
-            raise RuntimeError(f"Shopee API error: {result['errors']}")
-
-        return result.get("data", {})
-
-    def _generate_signature(self, timestamp: int, body: str) -> str:
-        factor = f"{self._app_id}{timestamp}{body}{self._app_secret}"
-        return hashlib.sha256(factor.encode("utf-8")).hexdigest()
 
     def _get_product_image(self, shop_id: str, item_id: str) -> str | None:
         query = f"""

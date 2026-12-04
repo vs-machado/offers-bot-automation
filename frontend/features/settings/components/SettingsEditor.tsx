@@ -8,6 +8,7 @@ import { DestinationSettings } from "@/features/settings/components/DestinationS
 import { WhatsAppSettings } from "@/features/settings/components/WhatsAppSettings";
 import { ProviderSettings } from "@/features/settings/components/ProviderSettings";
 import { SourceTermsEditor } from "@/features/settings/components/SourceTermsEditor";
+import { ShopeeSourceSettings } from "@/features/settings/components/ShopeeSourceSettings";
 import { useSettings } from "@/features/settings/hooks/use-settings";
 import type { SettingsData, SettingsSection } from "@/features/settings/types";
 import { affiliateProviders } from "@/lib/affiliate-providers";
@@ -114,6 +115,10 @@ export function SettingsEditor({
           </CardContent>
         </Card>
       ) : null}
+      {section === "sources" && <ShopeeSourceSettings
+        config={settings.configs.find(({ config_type }) => config_type === "shopee_source")}
+        hasCredentials={settings.configs.some(({ config_type }) => config_type === "shopee")}
+      />}
       {section === "affiliates" ? (
         <section
           id="affiliates"
