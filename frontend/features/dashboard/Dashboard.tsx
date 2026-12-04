@@ -35,7 +35,7 @@ export async function Dashboard() {
   );
   const sourceChats = sourceConfig?.config_data?.source_chats;
   const hasShopeeSource = configs.some(
-    (config) => config.config_type === "shopee_source" && config.config_data?.enabled === true,
+    (config) => config.config_type === "shopee_source" && config.config_data?.enabled === true && config.config_data.debug_mode !== true,
   ) && configs.some((config) => config.config_type === "shopee");
   const sourceCount = (Array.isArray(sourceChats) ? sourceChats.length : 0) + Number(hasShopeeSource);
   const setupSteps = [

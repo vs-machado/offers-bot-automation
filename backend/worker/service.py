@@ -181,7 +181,7 @@ class WorkerService:
                 except Exception:
                     LOGGER.exception("Failed to configure bot for user %s", user_id)
                     continue
-                if bot.active:
+                if bot.active or bot.shopee_source_active:
                     next_bots[user_id] = bot
                 else:
                     LOGGER.info(

@@ -7,6 +7,7 @@ REASONS = {
     "duplicate_offer": "A oferta já foi processada ou existe um envio equivalente neste destino.",
     "preview_unavailable": "O bot não chegou a montar uma mensagem para este destino.",
     "category_disabled": "A categoria desta oferta foi desativada neste grupo ou canal antes da publicação.",
+    "shopee_debug_mode": "Envio cancelado: o modo debug da fonte oficial da Shopee está ativo.",
     "gaming_reduced": "Oferta gamer descartada pela redução configurada para esta plataforma ou destino.",
     "burst_superseded": "Descartada por rajada: foram priorizadas as 5 ofertas mais recentes deste canal.",
     "policy_deadline": "O prazo terminaria antes do próximo envio permitido. A oferta foi descartada.",
