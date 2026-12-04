@@ -34,7 +34,10 @@ export async function Dashboard() {
     (config) => config.config_type === "source_chats",
   );
   const sourceChats = sourceConfig?.config_data?.source_chats;
-  const sourceCount = Array.isArray(sourceChats) ? sourceChats.length : 0;
+  const hasShopeeSource = configs.some(
+    (config) => config.config_type === "shopee_source" && config.config_data?.enabled === true,
+  ) && configs.some((config) => config.config_type === "shopee");
+  const sourceCount = (Array.isArray(sourceChats) ? sourceChats.length : 0) + Number(hasShopeeSource);
   const setupSteps = [
     {
       title: "Escolha onde publicar",
@@ -53,7 +56,7 @@ export async function Dashboard() {
     {
       title: "Selecione as origens",
       description:
-        "Escolha os grupos do catálogo de onde as ofertas serão copiadas.",
+        "Escolha grupos do catálogo ou ative a fonte oficial da Shopee.",
       complete: sourceCount > 0,
       icon: Radio,
     },

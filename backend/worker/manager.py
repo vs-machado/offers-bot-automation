@@ -4,6 +4,7 @@ import logging
 import os
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -23,10 +24,17 @@ from backend.app.core.source_terms import (
 )
 from backend.app.core.source_groups import approved_source
 from backend.app.core.shopee_attribution import destination_sub_id
+from backend.app.core.shopee_source import (
+    CONFIG_TYPE as SHOPEE_SOURCE_CONFIG,
+    SOURCE_ID as SHOPEE_SOURCE_ID,
+    ShopeeSourceSettings,
+    parse_product,
+)
+from backend.worker.shopee_source import claim_observation
 from backend.worker.poster import BotPoster
 from backend.worker.store import PgOfferStore
 from backend.app.core.delivery_errors import classify_failure
-from offers_bot.message_context import promotion_context
+from offers_bot.message_context import promotion_context, source_timestamp
 from offers_bot.aliexpress import AliExpressClient
 from offers_bot.amazon import AmazonClient
 from offers_bot.awin import AwinClient
@@ -42,6 +50,7 @@ from offers_bot.parser import (
     PLATFORM_MAGALU,
     PLATFORM_MERCADO_LIVRE,
     PLATFORM_SHOPEE,
+    Offer,
     extract_offers_async,
 )
 from offers_bot.shopee import ShopeeClient
@@ -78,6 +87,7 @@ class UserBotInstance:
         self._ml: MercadoLivreClient | None = None
         self._amazon: AmazonClient | None = None
         self._shopee: ShopeeClient | None = None
+        self._shopee_source = ShopeeSourceSettings()
         self._aliexpress: AliExpressClient | None = None
         self._awin: AwinClient | None = None
         self._magalu: MagaluClient | None = None
@@ -90,10 +100,20 @@ class UserBotInstance:
         return self._source_chats
 
     @property
+    def shopee_source_active(self) -> bool:
+        """Return whether the opt-in feed has credentials and a matching destination."""
+        return bool(
+            self._shopee_source.enabled
+            and self._shopee
+            and self._shopee.ready()
+            and self._matching_destination_ids("other")
+        )
+
+    @property
     def active(self) -> bool:
         """Return whether user has sources, destinations, and ready affiliate client."""
         return bool(
-            self._source_chats
+            (self._source_chats or self.shopee_source_active)
             and self._destination_chat_ids
             and any(
                 client and client.ready()
@@ -179,6 +199,12 @@ class UserBotInstance:
             app_id=str(configs.get("shopee_app_id", "")),
             app_secret=str(configs.get("shopee_app_secret", "")),
         )
+        try:
+            self._shopee_source = ShopeeSourceSettings.model_validate(
+                configs.get(SHOPEE_SOURCE_CONFIG, {})
+            )
+        except ValueError:
+            self._shopee_source = ShopeeSourceSettings()
         self._aliexpress = AliExpressClient(
             app_key=str(configs.get("aliexpress_app_key", "")),
             app_secret=str(configs.get("aliexpress_app_secret", "")),
@@ -232,9 +258,6 @@ class UserBotInstance:
         """
         if source_chat not in self._source_chats:
             return
-        blacklist = self._source_blacklists.get(source_chat, ())
-        allowlist = self._source_allowlists.get(source_chat, ())
-
         try:
             started = time.monotonic()
             offers = await extract_offers_async(text, nvidia_models=self._nvidia_models)
@@ -251,19 +274,78 @@ class UserBotInstance:
             len(offers),
             (time.monotonic() - started) * 1000,
         )
+        await self._process_offers(source_chat, message_id, offers, source_image_url)
+
+    async def collect_shopee(self) -> None:
+        """Collect at most three fresh, distinct official offers for this tenant."""
+        client = self._shopee
+        settings = self._shopee_source
+        if not client or not self.shopee_source_active:
+            return
+        nodes = await asyncio.to_thread(client.search_products, settings.keyword)
+        observed = datetime.now(timezone.utc)
+        admitted = 0
+        for node in nodes:
+            # Configuration can be reloaded while waiting on the provider.
+            if self._shopee is not client or not self.shopee_source_active:
+                return
+            entry = (
+                parse_product(node, settings.minimum_discount)
+                if isinstance(node, dict)
+                else None
+            )
+            if not entry or not await asyncio.to_thread(
+                claim_observation,
+                self.user_id,
+                entry.product_key,
+                entry.price,
+                observed,
+            ):
+                continue
+            if self._shopee is not client or not self.shopee_source_active:
+                return
+            token = source_timestamp.set(observed.timestamp())
+            try:
+                await self._process_offers(
+                    SHOPEE_SOURCE_ID,
+                    int(observed.timestamp()),
+                    [entry.offer],
+                    entry.image_url,
+                )
+            finally:
+                source_timestamp.reset(token)
+            admitted += 1
+            if admitted >= 3:
+                break
+
+    async def _process_offers(
+        self,
+        source_chat: str,
+        message_id: int,
+        offers: list[Offer],
+        source_image_url: str | None,
+    ) -> None:
+        """Share routing, affiliate generation and delivery dedup across input providers."""
+        blacklist = self._source_blacklists.get(source_chat, ())
+        allowlist = self._source_allowlists.get(source_chat, ())
         processed_product_keys: set[str] = set()
 
         async with self._db_factory() as db:
             store = PgOfferStore(db, self.user_id)
             for offer in offers:
-                category = offer_category(offer.llm_result)
+                category = offer_category(getattr(offer, "llm_result", None))
 
                 context_token = promotion_context.set(
                     {
                         "title": (offer.title or "Promoção sem título")[:200],
-                        "advertised_price": offer.price[:200] if offer.price else None,
-                        "coupon": (offer.coupon or "").strip()[:200] or None,
-                        "platform": PLATFORM_LABELS.get(offer.platform),
+                        "advertised_price": offer.price[:200]
+                        if getattr(offer, "price", None)
+                        else None,
+                        "coupon": (getattr(offer, "coupon", None) or "").strip()[:200]
+                        or None,
+                        "platform": PLATFORM_LABELS.get(
+                            getattr(offer, "platform", None)
+                        ),
                         "identity": f"{source_chat}:{message_id}:{offer.url}",
                         "source_group_url": source_chat,
                         "category": category,
@@ -572,8 +654,8 @@ class UserBotInstance:
         configs: dict[str, object] = {}
         for row in result.scalars().all():
             data = decrypt_config(row.config_data, row.user_id, row.config_type)
-            if row.config_type == CONFIG_TYPE:
-                configs[CONFIG_TYPE] = data
+            if row.config_type in (CONFIG_TYPE, SHOPEE_SOURCE_CONFIG):
+                configs[row.config_type] = data
             elif isinstance(data, dict):
                 if row.config_type == "source_chats":
                     for key in SOURCE_TERM_KEYS:
@@ -582,7 +664,7 @@ class UserBotInstance:
                     {
                         key: value
                         for key, value in data.items()
-                        if key != CONFIG_TYPE
+                        if key not in (CONFIG_TYPE, SHOPEE_SOURCE_CONFIG)
                         and key not in SOURCE_TERM_KEYS
                         and (key != "source_chats" or row.config_type == "source_chats")
                     }

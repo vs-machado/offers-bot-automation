@@ -25,6 +25,17 @@ Administrators maintain the catalog; users cannot register custom sources.
 Removed or disabled sources stop producing offers. Your selection may remain
 saved and become active again when the source is available.
 
+**Fonte oficial da Shopee** is off by default. Configure Shopee affiliate
+credentials, then enter a search term and minimum discount in **Origens de ofertas**.
+No Telegram source is required. The feed checks up to 20 API results per poll
+(five minutes between rounds), ignores price ranges and missing prices, and admits
+at most three qualifying product/price pairs per round. The same pair is admitted
+at most once per 24 hours by the source, including after a restart. Destination
+category, gaming, expiry and delivery deduplication still apply. Official-feed
+products are classified as **Outras ofertas**. Prices and discounts are Shopee's
+observations, not checkout verification. Deployment requires migration
+`0029_shopee_source_receipts` before starting the updated worker.
+
 ## Stores and credentials
 
 At `/settings/affiliates`, add or update Amazon, Mercado Livre, Shopee,

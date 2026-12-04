@@ -10,13 +10,13 @@ from backend.app.core.gaming_policy import (
     normalized_title,
 )
 from backend.app.core.offer_categories import accepts_category
-from backend.worker.posting_queue import has_recent_delivery
+from backend.app.core.db.sync import connect
+from backend.app.core.delivery_dedup import has_recent_delivery
 from backend.worker.whatsapp_delivery import (
     connection_scope,
     current_send_slot,
     load_policy,
 )
-from offers_bot.postgres_store import connect
 
 
 def preview_delivery(user_id: int, identity: str) -> dict | None:

@@ -9,7 +9,7 @@ import secrets
 from zoneinfo import ZoneInfo
 
 from backend.app.schemas.whatsapp_policy import WhatsAppPolicy, promotion_ttl
-from offers_bot.postgres_store import connect
+from backend.app.core.db.sync import connect
 
 PENDING = ("queued", "retrying")
 LOGGER = logging.getLogger(__name__)

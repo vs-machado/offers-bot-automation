@@ -17,6 +17,7 @@ from backend.worker.celery_app import app
 from backend.worker.poster import BotPoster, BotPosterError
 from backend.worker.storefront_media import capture_thumbnail
 from backend.app.core.delivery_errors import classify_failure
+from backend.app.core.delivery_dedup import has_recent_delivery
 from backend.app.core.offer_categories import accepts_category
 from backend.app.core.gaming_policy import (
     accepts_gaming,
@@ -64,19 +65,6 @@ def update_status(
             AND (%s=false OR status IN ('queued','retrying'))""",
             (status, reason, identity, pending_only),
         )
-
-
-def has_recent_delivery(conn, user_id, chat_id, key, now, exclude_id=""):
-    """Check the delivery dedup window without counting audit-only discards."""
-    return bool(
-        conn.execute(
-            """SELECT id FROM promotion_deliveries WHERE user_id=%s AND chat_id=%s
-        AND dedup_key=%s AND created_at>=%s AND ((status IN ('queued','retrying') AND expires_at>%s)
-        OR status IN ('sending','sent','uncertain')
-        OR (status='cancelled' AND reason='burst_superseded')) AND id<>%s LIMIT 1""",
-            (user_id, chat_id, key, now - timedelta(minutes=30), now, exclude_id),
-        ).fetchone()
-    )
 
 
 def _record_queue_discard(

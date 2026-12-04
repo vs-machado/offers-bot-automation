@@ -14,7 +14,7 @@ from backend.app.core.shopee_attribution import (
     summarize_conversions,
 )
 from backend.app.models.user import DestinationChannel, User, UserConfig
-from offers_bot.shopee import ShopeeClient
+from backend.app.core.shopee_api import ShopeeAPI
 
 router = APIRouter()
 LOGGER = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ async def shopee_attribution(
     await db.rollback()
 
     def fetch():
-        with_client = ShopeeClient(str(app_id), str(secret))
+        with_client = ShopeeAPI(str(app_id), str(secret))
         try:
             end = int(time.time())
             return summarize_conversions(

@@ -34,6 +34,10 @@ from backend.app.schemas.delivery import (
 )
 from backend.app.core.delivery_history import get_delivery_history
 from backend.app.core.delivery_preview import preview_delivery
+from backend.app.core.shopee_source import (
+    CONFIG_TYPE as SHOPEE_SOURCE_CONFIG,
+    ShopeeSourceSettings,
+)
 from backend.app.core.manual_delivery import ManualRepostError, repost_delivery
 from backend.app.core.destination_titles import populate_destination_titles
 from backend.app.core.affiliate_validation import (
@@ -386,6 +390,16 @@ def _validate_config(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     required_keys = REQUIRED_CONFIG_KEYS.get(config_data.config_type)
+    if config_data.config_type == SHOPEE_SOURCE_CONFIG:
+        try:
+            config_data.config_data = ShopeeSourceSettings.model_validate(
+                config_data.config_data
+            ).model_dump()
+        except ValueError as exc:
+            raise HTTPException(
+                400,
+                "Informe uma busca de 3 a 80 caracteres e desconto mínimo de 1 a 90%.",
+            ) from exc
     if not required_keys:
         return
 

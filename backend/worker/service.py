@@ -13,6 +13,8 @@ from backend.app.core.source_groups import enabled_source_groups
 from backend.app.models.user import UserConfig
 from backend.app.models.worker import PromotionDelivery
 from backend.worker.manager import UserBotInstance
+from backend.app.core.shopee_source import CONFIG_TYPE as SHOPEE_SOURCE_CONFIG
+from backend.worker.shopee_source import prune_observations
 from backend.worker.storefront_media import prune_thumbnails
 from backend.worker.telegram_reader import TelegramSourceReader
 from backend.worker.website_rotation import website_monitor_loop
@@ -24,6 +26,7 @@ POLL_INTERVAL_SECONDS = 30
 DELIVERY_RETENTION_DAYS = 60
 DELIVERY_CLEANUP_INTERVAL_SECONDS = 24 * 60 * 60
 DELIVERY_CLEANUP_BATCH_SIZE = 1000
+SHOPEE_POLL_SECONDS = 300
 
 
 class WorkerService:
@@ -45,6 +48,7 @@ class WorkerService:
         cleanup_task = asyncio.create_task(self._retention_loop())
         website_task = asyncio.create_task(website_monitor_loop())
         x_task = asyncio.create_task(x_offers_loop())
+        shopee_task = asyncio.create_task(self._shopee_loop())
         try:
             await reader.listen(self._receive_message)
         finally:
@@ -52,9 +56,35 @@ class WorkerService:
             cleanup_task.cancel()
             website_task.cancel()
             x_task.cancel()
+            shopee_task.cancel()
             await asyncio.gather(
-                sync_task, cleanup_task, website_task, x_task, return_exceptions=True
+                sync_task,
+                cleanup_task,
+                website_task,
+                x_task,
+                shopee_task,
+                return_exceptions=True,
             )
+
+    async def _shopee_loop(self) -> None:
+        """Poll opted-in tenants independently of Telegram delivery and continue on failure."""
+        next_prune = 0.0
+        while True:
+            bots = [bot for bot in self._bots.values() if bot.shopee_source_active]
+            if bots and time.monotonic() >= next_prune:
+                try:
+                    await asyncio.to_thread(prune_observations)
+                    next_prune = time.monotonic() + DELIVERY_CLEANUP_INTERVAL_SECONDS
+                except Exception:
+                    LOGGER.exception("Could not prune Shopee source receipts")
+            for bot in bots:
+                try:
+                    await bot.collect_shopee()
+                except Exception:
+                    LOGGER.exception(
+                        "Shopee source collection failed for user %s", bot.user_id
+                    )
+            await asyncio.sleep(SHOPEE_POLL_SECONDS)
 
     async def _retention_loop(self) -> None:
         """Clean history on startup and daily; retry failures without stopping ingestion."""
@@ -158,6 +188,8 @@ class WorkerService:
                         "User %s inactive: source, destination, or affiliate config missing",
                         user_id,
                     )
+                    if user_id not in self._bots:
+                        bot.close()
             for user_id, bot in self._bots.items():
                 if user_id not in next_bots:
                     bot.close()
@@ -166,7 +198,7 @@ class WorkerService:
     async def _get_candidate_user_ids(self, db: AsyncSession) -> set[int]:
         stmt = (
             select(UserConfig.user_id)
-            .where(UserConfig.config_type == "source_chats")
+            .where(UserConfig.config_type.in_(("source_chats", SHOPEE_SOURCE_CONFIG)))
             .distinct()
         )
         result = await db.execute(stmt)
