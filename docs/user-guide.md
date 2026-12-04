@@ -125,3 +125,10 @@ are not automatically resent.
 History displays failure reasons in Portuguese. Source reader failures require
 operator investigation because they can occur before any offer record exists.
 See [Operations](operations.md).
+
+Publication details show per-destination discard reasons, including source terms,
+category rules, and duplicate offers. **Prévia e simulação** shows the stored
+caption (when it was composed) and estimates whether automatic delivery to that
+destination would pass now. It uses current destination policy and recent sends,
+without enqueueing, reserving a slot, or contacting Telegram/WhatsApp. Concurrent
+sends, burst selection, or provider permissions can change the actual result.

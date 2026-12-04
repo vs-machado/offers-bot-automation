@@ -66,11 +66,76 @@ def update_status(
         )
 
 
+def has_recent_delivery(conn, user_id, chat_id, key, now, exclude_id=""):
+    """Check the delivery dedup window without counting audit-only discards."""
+    return bool(
+        conn.execute(
+            """SELECT id FROM promotion_deliveries WHERE user_id=%s AND chat_id=%s
+        AND dedup_key=%s AND created_at>=%s AND ((status IN ('queued','retrying') AND expires_at>%s)
+        OR status IN ('sending','sent','uncertain')
+        OR (status='cancelled' AND reason='burst_superseded')) AND id<>%s LIMIT 1""",
+            (user_id, chat_id, key, now - timedelta(minutes=30), now, exclude_id),
+        ).fetchone()
+    )
+
+
+def _record_queue_discard(
+    conn, user_id, chat_id, source_at, deadline, reason, key, text=None
+):
+    context = promotion_context.get()
+    identity = hashlib.sha256(
+        f"discard\0{user_id}\0{chat_id}\0{source_at}\0{context.get('identity')}\0{reason}".encode()
+    ).hexdigest()
+    conn.execute(
+        """INSERT INTO promotion_deliveries
+        (id,user_id,chat_id,status,reason,expires_at,title,platform,stage,price,affiliate_url,coupon,category,source_at,source_group_url,dedup_key,text)
+        VALUES (%s,%s,%s,'cancelled',%s,%s,%s,%s,'routing',%s,%s,%s,%s,%s,%s,%s,%s)
+        ON CONFLICT (id) DO NOTHING""",
+        (
+            identity,
+            user_id,
+            chat_id,
+            reason,
+            datetime.fromtimestamp(deadline, timezone.utc),
+            context.get("title"),
+            context.get("platform"),
+            context.get("advertised_price"),
+            context.get("affiliate_url"),
+            context.get("coupon"),
+            context.get("category"),
+            source_at,
+            context.get("source_group_url"),
+            key,
+            text,
+        ),
+    )
+
+
 class QueuePoster:
     """Queue prepared offers; copy local media before ingestion removes it."""
 
     def __init__(self, user_id: int):
         self.user_id = user_id
+
+    async def record_discard(self, chat_ids: tuple[str, ...], reason: str) -> None:
+        """Persist a source/routing decision without consuming a send or dedup slot."""
+        stamp = source_timestamp.get() or time.time()
+
+        def record():
+            with connect() as conn:
+                for chat_id in chat_ids:
+                    _record_queue_discard(
+                        conn,
+                        self.user_id,
+                        chat_id,
+                        datetime.fromtimestamp(stamp, timezone.utc),
+                        stamp + promotion_ttl(),
+                        reason,
+                        None,
+                    )
+
+        if chat_ids:
+            await asyncio.to_thread(record)
 
     async def record_failure(
         self, chat_ids: tuple[str, ...], reason: str, stage: str
@@ -171,10 +236,24 @@ class QueuePoster:
                 "SELECT platform,chat_type,categories,enabled,connection_id FROM destination_channels WHERE user_id=%s AND chat_id=%s",
                 (self.user_id, chat_id),
             ).fetchone()
+            now = datetime.now(timezone.utc)
+            stamp = source_timestamp.get()
+            source_at = datetime.fromtimestamp(
+                min(stamp if stamp is not None else now.timestamp(), now.timestamp()),
+                timezone.utc,
+            )
+            key = offer_key(context, text)
+
+            def discard(status: str, reason: str):
+                _record_queue_discard(
+                    conn, self.user_id, chat_id, source_at, deadline, reason, key, text
+                )
+                return {"status": status, "reason": reason}
+
             if not destination or not destination[3]:
-                return {"status": "cancelled"}
+                return discard("cancelled", "destination_disabled_or_removed")
             if not accepts_category(destination[2], context.get("category", "other")):
-                return {"status": "filtered"}
+                return discard("filtered", "category_disabled")
             is_whatsapp = destination and destination[0] == "whatsapp"
             connection_id = None
             if is_whatsapp:
@@ -186,12 +265,6 @@ class QueuePoster:
                 # Preserve concurrent deduplication without waiting on WhatsApp policy locks.
                 lock_account(conn, self.user_id, None, "telegram")
             now = datetime.now(timezone.utc)
-            stamp = source_timestamp.get()
-            source_at = datetime.fromtimestamp(
-                min(stamp if stamp is not None else now.timestamp(), now.timestamp()),
-                timezone.utc,
-            )
-            key = offer_key(context, text)
             gaming = context.get("is_gaming") is True or is_gaming_offer(
                 context.get("title") or ""
             )
@@ -211,7 +284,7 @@ class QueuePoster:
                     chat_id,
                     destination[0],
                 )
-                return {"status": "filtered", "reason": "gaming_reduced"}
+                return discard("filtered", "gaming_reduced")
             if is_whatsapp:
                 policy = load_policy(conn, self.user_id, connection_id)
                 deadline = min(
@@ -219,15 +292,11 @@ class QueuePoster:
                     (source_at + timedelta(seconds=policy.ttl_seconds)).timestamp(),
                 )
                 expired = now.timestamp() >= deadline
-            duplicate = conn.execute(
-                """SELECT id FROM promotion_deliveries WHERE user_id=%s AND chat_id=%s
-                AND dedup_key=%s AND created_at>=%s AND ((status IN ('queued','retrying') AND expires_at>%s)
-                OR status IN ('sending','sent','uncertain')
-                OR (status='cancelled' AND reason='burst_superseded')) LIMIT 1""",
-                (self.user_id, chat_id, key, now - timedelta(minutes=30), now),
-            ).fetchone()
-            if duplicate and not expired:
-                return {"status": "duplicate"}
+            if (
+                has_recent_delivery(conn, self.user_id, chat_id, key, now)
+                and not expired
+            ):
+                return discard("duplicate", "duplicate_offer")
             inserted = conn.execute(
                 """INSERT INTO promotion_deliveries
                 (id,user_id,chat_id,status,expires_at,title,platform,source_at,dedup_key,price,connection_id,affiliate_url,coupon,text,image_url,enqueue_ms,category,source_group_url)

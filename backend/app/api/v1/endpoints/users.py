@@ -33,6 +33,7 @@ from backend.app.schemas.delivery import (
     DeliveryRepostResult,
 )
 from backend.app.core.delivery_history import get_delivery_history
+from backend.app.core.delivery_preview import preview_delivery
 from backend.app.core.manual_delivery import ManualRepostError, repost_delivery
 from backend.app.core.destination_titles import populate_destination_titles
 from backend.app.core.affiliate_validation import (
@@ -234,6 +235,20 @@ async def repost_owned_delivery(
         return await repost_delivery(db, current_user.id, delivery_id, body.chat_id)
     except ManualRepostError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from None
+
+
+@router.get("/me/deliveries/{delivery_id}/preview")
+async def preview_owned_delivery(
+    delivery_id: str,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+):
+    """Simulate automatic delivery at the recorded destination without sending."""
+    response.headers["Cache-Control"] = "no-store"
+    result = await asyncio.to_thread(preview_delivery, current_user.id, delivery_id)
+    if result is None:
+        raise HTTPException(404, "Oferta não encontrada no seu histórico.")
+    return result
 
 
 def _config_response(config: UserConfig) -> dict[str, object]:

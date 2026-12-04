@@ -224,6 +224,59 @@ def next_slot_with_reason(
     return slot.astimezone(timezone.utc), reason
 
 
+def current_send_slot(
+    conn, user_id, chat_id, connection_id, primary, chat_type, policy, now, created_at
+):
+    """Evaluate live WhatsApp pacing without reserving an attempt or writing state."""
+    state_table = (
+        "whatsapp_delivery_states" if primary else "whatsapp_connection_states"
+    )
+    state_owner = "user_id" if primary else "connection_id"
+    pauses = conn.execute(
+        f"SELECT paused_until FROM {state_table} WHERE {state_owner}=%s AND chat_id IN ('',%s) AND paused_until>%s",
+        (user_id if primary else connection_id, chat_id, now),
+    ).fetchall()
+    attempts = conn.execute(
+        "SELECT chat_id,attempted_at,next_send_at FROM whatsapp_send_attempts WHERE user_id=%s AND attempted_at>%s AND (connection_id=%s OR (%s AND connection_id IS NULL))",
+        (user_id, now - timedelta(days=1), connection_id, primary),
+    ).fetchall()
+    destination_attempts = [
+        row[0]
+        for row in conn.execute(
+            "SELECT attempted_at FROM whatsapp_send_attempts WHERE user_id=%s AND chat_id=%s AND attempted_at>%s",
+            (user_id, chat_id, now - timedelta(days=1)),
+        ).fetchall()
+    ]
+    slot, reason = next_slot_with_reason(
+        policy,
+        now,
+        [(chat, at) for chat, at, _ in attempts],
+        chat_id,
+        destination_attempts,
+    )
+    constraints = [(slot, reason)]
+    constraints.extend(
+        (at, "whatsapp_account_spacing") for _, _, at in attempts if at is not None
+    )
+    if chat_type == "channel":
+        constraints.append(
+            (
+                created_at + timedelta(seconds=policy.collection_seconds),
+                "whatsapp_collection",
+            )
+        )
+    constraints.extend((pause[0], "whatsapp_paused") for pause in pauses)
+    active = conn.execute(
+        "SELECT max(updated_at) FROM promotion_deliveries WHERE user_id=%s AND status='sending' AND chat_id ~ '@(newsletter|g[.]us)$' AND updated_at>%s AND (connection_id=%s OR (%s AND connection_id IS NULL))",
+        (user_id, now - timedelta(seconds=60), connection_id, primary),
+    ).fetchone()[0]
+    if active:
+        constraints.append((now + timedelta(seconds=5), "whatsapp_in_flight"))
+    slot, reason = max(constraints, key=lambda constraint: constraint[0])
+    slot, window_reason = next_slot_with_reason(policy, slot, [], chat_id)
+    return slot, window_reason or reason
+
+
 def reserve_delivery(
     identity: str, user_id: int, chat_id: str, deadline: float
 ) -> tuple[str, float]:
@@ -311,57 +364,17 @@ def reserve_delivery(
                 connection_id,
             )
             return "send", 0
-        state_table = (
-            "whatsapp_delivery_states" if primary else "whatsapp_connection_states"
-        )
-        state_owner = "user_id" if primary else "connection_id"
-        state_id = user_id if primary else connection_id
-        pauses = conn.execute(
-            f"SELECT paused_until FROM {state_table} WHERE {state_owner}=%s AND chat_id IN ('',%s) AND paused_until>%s",
-            (state_id, chat_id, now),
-        ).fetchall()
-        attempts = conn.execute(
-            "SELECT chat_id,attempted_at,next_send_at FROM whatsapp_send_attempts WHERE user_id=%s AND attempted_at>%s AND (connection_id=%s OR (%s AND connection_id IS NULL))",
-            (user_id, now - timedelta(days=1), connection_id, primary),
-        ).fetchall()
-        destination_attempts = [
-            row[0]
-            for row in conn.execute(
-                "SELECT attempted_at FROM whatsapp_send_attempts WHERE user_id=%s AND chat_id=%s AND attempted_at>%s",
-                (user_id, chat_id, now - timedelta(days=1)),
-            ).fetchall()
-        ]
-        slot, reason = next_slot_with_reason(
+        slot, reason = current_send_slot(
+            conn,
+            user_id,
+            chat_id,
+            connection_id,
+            primary,
+            allowed[0],
             policy,
             now,
-            [(chat, at) for chat, at, _ in attempts],
-            chat_id,
-            destination_attempts,
+            row[2],
         )
-        # The random gap belongs to an attempt, never to a polling/retry invocation.
-        constraints = [(slot, reason)]
-        constraints.extend(
-            (at, "whatsapp_account_spacing") for _, _, at in attempts if at is not None
-        )
-        # A short collection window allows burst selection before the first send.
-        if allowed[0] == "channel":
-            constraints.append(
-                (
-                    row[2] + timedelta(seconds=policy.collection_seconds),
-                    "whatsapp_collection",
-                )
-            )
-        if pauses:
-            constraints.extend((pause[0], "whatsapp_paused") for pause in pauses)
-        active = conn.execute(
-            "SELECT max(updated_at) FROM promotion_deliveries WHERE user_id=%s AND status='sending' AND chat_id ~ '@(newsletter|g[.]us)$' AND updated_at>%s AND (connection_id=%s OR (%s AND connection_id IS NULL))",
-            (user_id, now - timedelta(seconds=60), connection_id, primary),
-        ).fetchone()[0]
-        if active:
-            constraints.append((now + timedelta(seconds=5), "whatsapp_in_flight"))
-        slot, reason = max(constraints, key=lambda constraint: constraint[0])
-        slot, window_reason = next_slot_with_reason(policy, slot, [], chat_id)
-        reason = window_reason or reason
         if slot + timedelta(seconds=25) >= expiry:
             LOGGER.info(
                 "WhatsApp delivery exceeds deadline: id=%s user_id=%s connection_id=%s "
