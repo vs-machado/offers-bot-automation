@@ -102,6 +102,16 @@ refreshing every 30 seconds. History remains available even before setup is comp
 History retains the last 60 days, with daily cleanup by the worker. Older records
 may lack coupons or links because those fields were not previously persisted.
 
+### Shopee commissions by destination
+
+Open **Comissões Shopee por destino** on the dashboard and request the last seven
+days. The report reads your Shopee Affiliate Open API on demand and counts completed
+orders with a recognized destination tag. Commission is included only when all orders
+in that conversion are completed; it is not a payout statement. Automatic Shopee
+posts tag the primary affiliate link per destination. If tagging fails, the ordinary
+affiliate link remains usable. Existing posts and copies (including manual reposts
+and X syndication) retain their original links and attribution.
+
 ## When an offer does not arrive
 
 Check selected sources, the store integration, and the enabled destination.

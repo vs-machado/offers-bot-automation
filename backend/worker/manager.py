@@ -22,6 +22,7 @@ from backend.app.core.source_terms import (
     matches_source_terms,
 )
 from backend.app.core.source_groups import approved_source
+from backend.app.core.shopee_attribution import destination_sub_id
 from backend.worker.poster import BotPoster
 from backend.worker.store import PgOfferStore
 from backend.app.core.delivery_errors import classify_failure
@@ -376,6 +377,11 @@ class UserBotInstance:
                             PLATFORM_SHOPEE,
                         )
                         else None,
+                        shopee_origin=(
+                            affiliate.origin_url
+                            if isinstance(affiliate_client, ShopeeClient)
+                            else None
+                        ),
                     )
                     await store.mark(
                         source_chat,
@@ -428,12 +434,19 @@ class UserBotInstance:
         text: str,
         affiliate_image_url: str | None,
         source_image_url: str | None,
+        *,
+        shopee_origin: str | None = None,
     ) -> None:
         image_url = source_image_url or affiliate_image_url
         from backend.worker.posting_queue import QueuePoster
 
         if isinstance(self._poster, QueuePoster):
-            await self._send_offer(text, image_file=image_url)
+            if shopee_origin:
+                await self._send_offer(
+                    text, image_file=image_url, shopee_origin=shopee_origin
+                )
+            else:
+                await self._send_offer(text, image_file=image_url)
             return
         temp_image_path = None
         try:
@@ -462,20 +475,54 @@ class UserBotInstance:
             image_file.write(response.content)
         return path
 
-    async def _send_offer(self, text: str, image_file: str | None = None) -> None:
+    async def _send_offer(
+        self,
+        text: str,
+        image_file: str | None = None,
+        *,
+        shopee_origin: str | None = None,
+    ) -> None:
         from backend.worker.posting_queue import QueuePoster
 
         destinations = self._matching_destination_ids(
             promotion_context.get().get("category", "other")
         )
         if isinstance(self._poster, QueuePoster):
-            results = await asyncio.gather(
-                *(
-                    self._poster.send_offer(
+            link_slots = asyncio.Semaphore(4)
+
+            async def send_to(chat_id: str):
+                context = promotion_context.get()
+                original = context.get("affiliate_url")
+                client = self._shopee
+                if not (shopee_origin and original and original in text and client):
+                    return await self._poster.send_offer(
                         chat_id, text, image_file=image_file, parse_mode="Markdown"
                     )
-                    for chat_id in destinations
-                ),
+                try:
+                    async with link_slots:
+                        tagged = await asyncio.to_thread(
+                            client.short_link,
+                            shopee_origin,
+                            destination_sub_id(self.user_id, chat_id),
+                        )
+                except Exception:
+                    LOGGER.warning(
+                        "Could not tag Shopee link for user %s", self.user_id
+                    )
+                    tagged = original
+                token = promotion_context.set({**context, "affiliate_url": tagged})
+                try:
+                    return await self._poster.send_offer(
+                        chat_id,
+                        text.replace(original, tagged),
+                        image_file=image_file,
+                        parse_mode="Markdown",
+                    )
+                finally:
+                    promotion_context.reset(token)
+
+            results = await asyncio.gather(
+                *(send_to(chat_id) for chat_id in destinations),
                 return_exceptions=True,
             )
             for result in results:
