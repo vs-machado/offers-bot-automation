@@ -114,6 +114,8 @@ services:
     environment:
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-offers_db}
       - REDIS_URL=redis://redis:6379/0
+      - CREDENTIALS_ENCRYPTION_KEY=${CREDENTIALS_ENCRYPTION_KEY:?Set a persistent Fernet encryption key}
+      - CREDENTIALS_ENCRYPTION_PREVIOUS_KEYS=${CREDENTIALS_ENCRYPTION_PREVIOUS_KEYS:-}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
       - WAHA_BASE_URL=${WAHA_BASE_URL:-}
       - WAHA_API_KEY=${WAHA_API_KEY:-}

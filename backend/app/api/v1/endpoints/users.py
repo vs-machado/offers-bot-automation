@@ -34,8 +34,10 @@ from backend.app.schemas.delivery import (
 )
 from backend.app.core.delivery_history import get_delivery_history
 from backend.app.core.delivery_preview import preview_delivery
+from backend.app.core.shopee_debug import get_debug_runs
 from backend.app.core.shopee_source import (
     CONFIG_TYPE as SHOPEE_SOURCE_CONFIG,
+    ShopeeDebugRun,
     ShopeeSourceSettings,
 )
 from backend.app.core.manual_delivery import ManualRepostError, repost_delivery
@@ -65,6 +67,15 @@ router = APIRouter()
 
 router.include_router(gaming_policy_router)
 router.include_router(shopee_attribution_router)
+
+
+@router.get("/me/shopee-source/debug", response_model=list[ShopeeDebugRun])
+async def list_shopee_debug_runs(
+    response: Response, current_user: User = Depends(get_current_user)
+):
+    """Return the current account's recent official Shopee diagnostic polls."""
+    response.headers["Cache-Control"] = "no-store"
+    return await asyncio.to_thread(get_debug_runs, current_user.id)
 
 
 @router.get("/me/integration-health")

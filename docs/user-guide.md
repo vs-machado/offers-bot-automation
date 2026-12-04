@@ -36,6 +36,15 @@ products are classified as **Outras ofertas**. Prices and discounts are Shopee's
 observations, not checkout verification. Deployment requires migration
 `0029_shopee_source_receipts` before starting the updated worker.
 
+Under **Origens de ofertas → Fonte oficial da Shopee**, enable collection and
+**Modo debug — coletar sem publicar** in the **Configuração** tab, then save.
+Open the **Diagnóstico** tab to see the
+latest 12 polls with settings, product prices, discounts and source filtering
+reasons. It works without destinations, does not run delivery policies or
+consume the production deduplication window, and requires migration
+`0030_shopee_debug_runs`. Pending official-feed jobs processed while debug is
+enabled are cancelled; sends already in progress cannot be recalled.
+
 ## Stores and credentials
 
 At `/settings/affiliates`, add or update Amazon, Mercado Livre, Shopee,

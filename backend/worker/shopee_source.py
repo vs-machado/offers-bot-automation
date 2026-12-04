@@ -1,6 +1,7 @@
 """Durable admission for the official feed before entering shared offer routing."""
 
 from datetime import datetime
+from decimal import Decimal
 
 from offers_bot.postgres_store import connect
 
@@ -28,4 +29,21 @@ def prune_observations() -> None:
     with connect() as conn:
         conn.execute(
             "DELETE FROM shopee_source_receipts WHERE observed_at < CURRENT_TIMESTAMP - INTERVAL '2 days'"
+        )
+
+
+def recent_observations(
+    user_id: int, product_keys: list[str], observed_at: datetime
+) -> set[tuple[str, Decimal]]:
+    """Check live receipts for the current poll without reserving any products."""
+    if not product_keys:
+        return set()
+    with connect() as conn:
+        return set(
+            conn.execute(
+                """SELECT product_key,price FROM shopee_source_receipts
+            WHERE user_id=%s AND product_key=ANY(%s)
+            AND observed_at > %s - INTERVAL '24 hours'""",
+                (user_id, product_keys, observed_at),
+            ).fetchall()
         )

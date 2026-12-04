@@ -19,6 +19,8 @@ from backend.worker.storefront_media import capture_thumbnail
 from backend.app.core.delivery_errors import classify_failure
 from backend.app.core.delivery_dedup import has_recent_delivery
 from backend.app.core.offer_categories import accepts_category
+from backend.app.core.shopee_debug import debug_mode_enabled
+from backend.app.core.shopee_source import SOURCE_ID as SHOPEE_SOURCE_ID
 from backend.app.core.gaming_policy import (
     accepts_gaming,
     is_gaming_offer,
@@ -440,12 +442,18 @@ def post_promotion(
     # Recheck operator validity and the ten-minute ceiling for older queued tasks.
     with connect() as conn:
         audit = conn.execute(
-            "SELECT source_at,created_at,connection_id,title,dedup_key,manual FROM promotion_deliveries WHERE id=%s AND user_id=%s AND chat_id=%s",
+            "SELECT source_at,created_at,connection_id,title,dedup_key,manual,source_group_url FROM promotion_deliveries WHERE id=%s AND user_id=%s AND chat_id=%s",
             (identity, user_id, chat_id),
         ).fetchone()
     if not audit:
         return
     manual = len(audit) > 5 and bool(audit[5])
+    if len(audit) > 6 and audit[6] == SHOPEE_SOURCE_ID:
+        with connect() as conn:
+            debug_enabled = debug_mode_enabled(conn, user_id)
+        if debug_enabled:
+            update_status(identity, "cancelled", "shopee_debug_mode", pending_only=True)
+            return
     # Older broker jobs lack classification metadata; use their persisted title.
     if len(audit) >= 5 and is_gaming_offer(audit[3] or ""):
         is_gaming = True

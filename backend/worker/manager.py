@@ -24,13 +24,17 @@ from backend.app.core.source_terms import (
 )
 from backend.app.core.source_groups import approved_source
 from backend.app.core.shopee_attribution import destination_sub_id
+from backend.app.core.shopee_debug import save_debug_run
 from backend.app.core.shopee_source import (
+    ADMISSION_LIMIT,
     CONFIG_TYPE as SHOPEE_SOURCE_CONFIG,
     SOURCE_ID as SHOPEE_SOURCE_ID,
+    ShopeeDebugRun,
     ShopeeSourceSettings,
+    evaluate_product,
     parse_product,
 )
-from backend.worker.shopee_source import claim_observation
+from backend.worker.shopee_source import claim_observation, recent_observations
 from backend.worker.poster import BotPoster
 from backend.worker.store import PgOfferStore
 from backend.app.core.delivery_errors import classify_failure
@@ -101,12 +105,15 @@ class UserBotInstance:
 
     @property
     def shopee_source_active(self) -> bool:
-        """Return whether the opt-in feed has credentials and a matching destination."""
+        """Require a destination for live collection, but allow stand-alone diagnostics."""
         return bool(
             self._shopee_source.enabled
             and self._shopee
             and self._shopee.ready()
-            and self._matching_destination_ids("other")
+            and (
+                self._shopee_source.debug_mode
+                or self._matching_destination_ids("other")
+            )
         )
 
     @property
@@ -282,12 +289,43 @@ class UserBotInstance:
         settings = self._shopee_source
         if not client or not self.shopee_source_active:
             return
-        nodes = await asyncio.to_thread(client.search_products, settings.keyword)
+        try:
+            nodes = await asyncio.to_thread(client.search_products, settings.keyword)
+        except Exception:
+            if (
+                settings.debug_mode
+                and self._shopee_source is settings
+                and self._shopee is client
+            ):
+                await asyncio.to_thread(
+                    save_debug_run,
+                    self.user_id,
+                    ShopeeDebugRun(
+                        observed_at=datetime.now(timezone.utc),
+                        keyword=settings.keyword,
+                        minimum_discount=settings.minimum_discount,
+                        provider_error=True,
+                        matching_destinations=len(
+                            self._matching_destination_ids("other")
+                        ),
+                    ),
+                )
+            raise
         observed = datetime.now(timezone.utc)
+        if self._shopee is not client or self._shopee_source is not settings:
+            return
+        if settings.debug_mode:
+            await self._record_shopee_debug(nodes, settings, observed)
+            return
+
         admitted = 0
         for node in nodes:
             # Configuration can be reloaded while waiting on the provider.
-            if self._shopee is not client or not self.shopee_source_active:
+            if (
+                self._shopee is not client
+                or self._shopee_source is not settings
+                or not self.shopee_source_active
+            ):
                 return
             entry = (
                 parse_product(node, settings.minimum_discount)
@@ -302,7 +340,11 @@ class UserBotInstance:
                 observed,
             ):
                 continue
-            if self._shopee is not client or not self.shopee_source_active:
+            if (
+                self._shopee is not client
+                or self._shopee_source is not settings
+                or not self.shopee_source_active
+            ):
                 return
             token = source_timestamp.set(observed.timestamp())
             try:
@@ -315,8 +357,45 @@ class UserBotInstance:
             finally:
                 source_timestamp.reset(token)
             admitted += 1
-            if admitted >= 3:
+            if admitted >= ADMISSION_LIMIT:
                 break
+
+    async def _record_shopee_debug(self, nodes, settings, observed) -> None:
+        """Explain source decisions without claiming receipts or invoking offer routing."""
+        evaluated = [
+            evaluate_product(node, settings.minimum_discount) for node in nodes
+        ]
+        seen = await asyncio.to_thread(
+            recent_observations,
+            self.user_id,
+            list({entry.product_key for entry, _ in evaluated if entry}),
+            observed,
+        )
+        if self._shopee_source is not settings:
+            return
+        admitted = 0
+        for entry, result in evaluated:
+            if not entry:
+                continue
+            key = (entry.product_key, entry.price)
+            if key in seen:
+                result.decision = "duplicate"
+            elif admitted >= ADMISSION_LIMIT:
+                result.decision = "poll_limit"
+            else:
+                seen.add(key)
+                admitted += 1
+        await asyncio.to_thread(
+            save_debug_run,
+            self.user_id,
+            ShopeeDebugRun(
+                observed_at=observed,
+                keyword=settings.keyword,
+                minimum_discount=settings.minimum_discount,
+                matching_destinations=len(self._matching_destination_ids("other")),
+                items=[result for _, result in evaluated],
+            ),
+        )
 
     async def _process_offers(
         self,
