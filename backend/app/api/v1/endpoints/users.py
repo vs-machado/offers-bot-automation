@@ -52,10 +52,14 @@ from backend.app.core.telegram_sources import fetch_source_messages
 from backend.worker.poster import BotPoster, BotPosterError
 from backend.app.core.integration_health import mercado_livre_health, whatsapp_health
 from backend.app.api.v1.endpoints.gaming_policy import router as gaming_policy_router
+from backend.app.api.v1.endpoints.shopee_attribution import (
+    router as shopee_attribution_router,
+)
 
 router = APIRouter()
 
 router.include_router(gaming_policy_router)
+router.include_router(shopee_attribution_router)
 
 
 @router.get("/me/integration-health")

@@ -49,24 +49,7 @@ class ShopeeClient:
         normalized_url = self._normalize_url(url)
         resolved_url = self._resolve_url(normalized_url)
 
-        # Use the GraphQL API to generate the short link
-        query = """
-        mutation generateShortLink($input: ShortLinkInput!) {
-          generateShortLink(input: $input) {
-            shortLink
-          }
-        }
-        """
-        variables = {"input": {"originUrl": resolved_url}}
-
-        data = self._api_request(query, variables)
-        short_url = data.get("generateShortLink", {}).get("shortLink")
-
-        if not short_url:
-            raise RuntimeError(
-                f"Shopee API did not return shortLink for {resolved_url}. Data: {data}"
-            )
-
+        short_url = self.short_link(resolved_url)
         ids = extract_shopee_ids(resolved_url) or extract_shopee_ids(normalized_url)
         if ids:
             shop_id, item_id = ids
@@ -84,6 +67,55 @@ class ShopeeClient:
             product_key=product_key,
             image_url=image_url,
         )
+
+    def short_link(self, origin_url: str, sub_id: str | None = None) -> str:
+        """Create an affiliate short link from an already resolved Shopee URL."""
+        query = """
+        mutation generateShortLink($input: ShortLinkInput!) {
+          generateShortLink(input: $input) {
+            shortLink
+          }
+        }
+        """
+        link_input = {"originUrl": origin_url}
+        if sub_id:
+            link_input["subIds"] = [sub_id]
+
+        data = self._api_request(query, {"input": link_input})
+        short_url = data.get("generateShortLink", {}).get("shortLink")
+
+        if not short_url:
+            raise RuntimeError("Shopee API did not return a short link")
+        return short_url
+
+    def conversion_pages(self, start: int, end: int):
+        """Read bounded report pages, preserving the upstream scroll cursor."""
+        cursor = None
+        seen = set()
+        for _ in range(8):
+            scroll = f",scrollId:{json.dumps(cursor)}" if cursor else ""
+            query = (
+                f"{{conversionReport(purchaseTimeStart:{start},purchaseTimeEnd:{end},limit:500{scroll})"
+                "{nodes{conversionId utmContent totalCommission orders{orderId orderStatus}}"
+                " pageInfo{hasNextPage scrollId}}}"
+            )
+            page = self._api_request(query)["conversionReport"]
+            yield from page["nodes"]
+            if not page["pageInfo"]["hasNextPage"]:
+                return
+            cursor = page["pageInfo"].get("scrollId")
+            if not cursor or cursor in seen:
+                raise RuntimeError(
+                    "Shopee conversion report returned an invalid cursor"
+                )
+            seen.add(cursor)
+        raise RuntimeError("Shopee conversion report exceeds the page limit")
+
+    def close(self) -> None:
+        """Release HTTP connections after a short-lived API operation."""
+        self._client.close()
+        if self._resolver_client is not self._client:
+            self._resolver_client.close()
 
     def _api_request(
         self, query: str, variables: dict[str, Any] | None = None

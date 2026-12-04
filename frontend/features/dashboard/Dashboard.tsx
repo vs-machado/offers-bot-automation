@@ -11,6 +11,7 @@ import {
 import { PublicationHistory } from "@/features/dashboard/components/PublicationHistory";
 import { IntegrationAlerts } from "@/features/dashboard/components/IntegrationAlerts";
 import { SetupDialog } from "@/features/setup/SetupDialog";
+import { ShopeeAttribution } from "@/features/shopee-attribution/ShopeeAttribution";
 
 export async function Dashboard() {
   const session = await getSession();
@@ -96,6 +97,7 @@ export async function Dashboard() {
         ) : null}
       </div>
       <IntegrationAlerts />
+      {configs.some((config) => config.config_type === "shopee") && <ShopeeAttribution />}
       {isConfigured ? (
         <PublicationHistory
           initialData={deliveryHistory}
