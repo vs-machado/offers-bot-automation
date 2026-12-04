@@ -256,15 +256,7 @@ class UserBotInstance:
         async with self._db_factory() as db:
             store = PgOfferStore(db, self.user_id)
             for offer in offers:
-                if matches_source_terms(offer.title, blacklist) or (
-                    allowlist and not matches_source_terms(offer.title, allowlist)
-                ):
-                    continue
-                if await store.seen(source_chat, message_id, offer.url):
-                    continue
                 category = offer_category(offer.llm_result)
-                if not self._matching_destination_ids(category):
-                    continue
 
                 context_token = promotion_context.set(
                     {
@@ -282,6 +274,29 @@ class UserBotInstance:
                 )
                 failure_stage = "affiliate"
                 try:
+                    if matches_source_terms(offer.title, blacklist) or (
+                        allowlist and not matches_source_terms(offer.title, allowlist)
+                    ):
+                        await self._record_discard(
+                            self._destination_chat_ids, "source_terms"
+                        )
+                        continue
+                    if await store.seen(source_chat, message_id, offer.url):
+                        await self._record_discard(
+                            self._destination_chat_ids, "duplicate_offer"
+                        )
+                        continue
+                    matching = self._matching_destination_ids(category)
+                    await self._record_discard(
+                        tuple(
+                            chat
+                            for chat in self._destination_chat_ids
+                            if chat not in matching
+                        ),
+                        "category_disabled",
+                    )
+                    if not matching:
+                        continue
                     affiliate_client = self._affiliate_client_for_platform(
                         offer.platform
                     )
@@ -428,6 +443,16 @@ class UserBotInstance:
                 LOGGER.exception(
                     "Could not record processing failure for user %s", self.user_id
                 )
+
+    async def _record_discard(self, chat_ids: tuple[str, ...], reason: str) -> None:
+        """Keep discarded routing outcomes visible without interrupting ingestion."""
+        from backend.worker.posting_queue import QueuePoster
+
+        if chat_ids and isinstance(self._poster, QueuePoster):
+            try:
+                await self._poster.record_discard(chat_ids, reason)
+            except Exception:
+                LOGGER.exception("Could not record discard for user %s", self.user_id)
 
     async def _send_offer_with_image(
         self,

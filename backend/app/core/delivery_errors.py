@@ -3,6 +3,9 @@
 import httpx
 
 REASONS = {
+    "source_terms": "O título não passou pelo filtro de palavras da origem.",
+    "duplicate_offer": "A oferta já foi processada ou existe um envio equivalente neste destino.",
+    "preview_unavailable": "O bot não chegou a montar uma mensagem para este destino.",
     "category_disabled": "A categoria desta oferta foi desativada neste grupo ou canal antes da publicação.",
     "gaming_reduced": "Oferta gamer descartada pela redução configurada para esta plataforma ou destino.",
     "burst_superseded": "Descartada por rajada: foram priorizadas as 5 ofertas mais recentes deste canal.",
