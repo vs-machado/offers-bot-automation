@@ -44,7 +44,7 @@ export function WorkspaceShell({
       >
         Pular para o conteúdo
       </a>
-      <aside id="desktop-navigation" className={cn("hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex", isCompact ? "w-16" : "w-56")}>
+      <aside id="desktop-navigation" className={cn("hidden shrink-0 flex-col overflow-x-clip border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-(--panel-duration) ease-(--panel-easing) motion-reduce:transition-none lg:flex", isCompact ? "w-16" : "w-56")}>
         <Link
           href="/dashboard"
           className={cn("flex h-workspace-header shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4 text-sm font-semibold tracking-tight focus-visible:-outline-offset-2", isCompact && "justify-center px-0")}
@@ -96,11 +96,11 @@ export function WorkspaceShell({
               />
             </div>
             <nav aria-label="Localização" className="truncate text-[13px] font-medium">
-              Painel{" "}
-              <span aria-hidden="true" className="mx-2 text-muted-foreground">
-                /
+              <span className={isDashboard ? "hidden lg:inline" : undefined}>
+                Painel <span aria-hidden="true" className="mx-2 text-muted-foreground">/</span>
               </span>{" "}
-              <span aria-current="page" className="text-muted-foreground">{pageTitle}</span>
+              <span aria-current="page" className={isDashboard ? "lg:hidden" : "text-muted-foreground"}>{isDashboard ? "Publicações" : pageTitle}</span>
+              {isDashboard && <span aria-current="page" className="hidden text-muted-foreground lg:inline">{pageTitle}</span>}
             </nav>
           </div>
           <div className="flex shrink-0 items-center gap-2 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11">

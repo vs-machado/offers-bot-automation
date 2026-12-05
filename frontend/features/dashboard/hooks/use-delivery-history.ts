@@ -38,6 +38,7 @@ export function useDeliveryHistory(initialData: DeliveryHistoryData | null) {
       setSearch(normalizedSearch);
       if (nextSearch !== undefined) setSearchInput(normalizedSearch);
       setError("");
+      return true;
     } catch (cause) {
       if (!controller.signal.aborted) {
         setError(cause instanceof TypeError ? "Não foi possível conectar ao servidor. Confira sua conexão." : cause instanceof Error ? cause.message : "Não foi possível atualizar o histórico.");

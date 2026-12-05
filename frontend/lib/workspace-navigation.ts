@@ -1,4 +1,4 @@
-import { LayoutDashboard, Link2, Radio, Send, ShieldCheck, Sparkles, UsersRound } from "lucide-react";
+import { LayoutDashboard, Link2, Radio, Send, ShieldCheck, Sparkles, UsersRound, Wallet } from "lucide-react";
 
 export const workspaceNavigation = [
   {
@@ -20,6 +20,11 @@ export const workspaceNavigation = [
     icon: Link2,
     label: "Afiliados",
     href: "/settings/affiliates",
+  },
+  {
+    icon: Wallet,
+    label: "Comissões",
+    href: "/commissions",
   },
   {
     icon: Sparkles,
