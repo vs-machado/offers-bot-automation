@@ -5,7 +5,10 @@ from unittest.mock import AsyncMock
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from backend.app.core.delivery_history import get_delivery_history
+from backend.app.core.delivery_history import (
+    get_delivery_history,
+    get_delivery_messages,
+)
 from backend.app.models.user import DestinationChannel
 from backend.app.models.worker import PromotionDelivery
 
@@ -23,13 +26,14 @@ class GroupedDeliveryHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.db.scalar.side_effect = self.session.scalar
         self.now = datetime.now(timezone.utc)
 
-    def add_delivery(self, identity, key, status="sent", user_id=1, age=0):
+    def add_delivery(self, identity, key, status="sent", user_id=1, age=0, text=None):
         self.session.add(
             PromotionDelivery(
                 id=identity,
                 user_id=user_id,
                 dedup_key=key,
                 title="Same product title",
+                text=text,
                 platform="amazon",
                 chat_id=f"chat-{identity}",
                 status=status,
@@ -41,6 +45,24 @@ class GroupedDeliveryHistoryTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.session.commit()
+
+    async def test_message_batch_omits_other_accounts_and_missing_captions(self):
+        self.add_delivery("prepared", "a", text="Sale caption")
+        self.add_delivery("filtered", "a")
+        self.add_delivery("foreign", "a", user_id=2, text="Private caption")
+
+        history = await get_delivery_history(self.db, 1, 1, 20, None, True)
+        self.assertEqual(
+            {row["id"]: row["has_message"] for row in history["items"]},
+            {"prepared": True, "filtered": False},
+        )
+        self.assertTrue(all("text" not in row for row in history["items"]))
+        self.assertEqual(
+            await get_delivery_messages(
+                self.db, 1, ["prepared", "filtered", "foreign"]
+            ),
+            {"prepared": "Sale caption"},
+        )
 
     async def test_pages_include_every_destination_and_exclude_other_users(self):
         self.add_delivery("a1", "offer-a", age=1)

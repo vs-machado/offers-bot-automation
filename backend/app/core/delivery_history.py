@@ -2,6 +2,7 @@
 
 from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from backend.app.core.delivery_errors import REASONS
 from backend.app.models.user import DestinationChannel
@@ -119,7 +120,9 @@ async def get_delivery_history(
             effective_status.label("effective_status"),
             destination_title.label("destination_title"),
             offer_id.label("offer_id"),
+            (func.coalesce(Delivery.text, "") != "").label("has_message"),
         )
+        .options(defer(Delivery.text))
         .join(episodes, Delivery.id == episodes.c.delivery_id)
         .where(*filters)
     )
@@ -164,7 +167,7 @@ async def get_delivery_history(
         )
     result = await db.execute(statement)
     items = []
-    for delivery, current_status, title, publication_id in result.all():
+    for delivery, current_status, title, publication_id, has_message in result.all():
         reason = delivery.reason
         if current_status == "expired" and not reason:
             reason = "promotion_expired"
@@ -199,6 +202,7 @@ async def get_delivery_history(
                 "stage": delivery.stage,
                 "attempts": delivery.attempts,
                 "enqueue_ms": delivery.enqueue_ms,
+                "has_message": has_message,
                 "created_at": delivery.created_at,
                 "updated_at": delivery.updated_at,
             }
@@ -208,3 +212,15 @@ async def get_delivery_history(
         "total": total,
         "counts": counts,
     }
+
+
+async def get_delivery_messages(
+    db: AsyncSession, user_id: int, ids: list[str]
+) -> dict[str, str]:
+    """Read saved messages in one query, omitting missing or unowned rows."""
+    result = await db.execute(
+        select(Delivery.id, Delivery.text).where(
+            Delivery.user_id == user_id, Delivery.id.in_(ids), Delivery.text != ""
+        )
+    )
+    return dict(result.tuples().all())

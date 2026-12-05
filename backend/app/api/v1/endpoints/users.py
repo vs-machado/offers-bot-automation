@@ -29,10 +29,14 @@ from backend.app.schemas.user import (
 from backend.app.schemas.offer import OfferCreate, OfferRead
 from backend.app.schemas.delivery import (
     DeliveryHistory,
+    DeliveryMessagesRequest,
     DeliveryRepost,
     DeliveryRepostResult,
 )
-from backend.app.core.delivery_history import get_delivery_history
+from backend.app.core.delivery_history import (
+    get_delivery_history,
+    get_delivery_messages,
+)
 from backend.app.core.delivery_preview import preview_delivery
 from backend.app.core.shopee_debug import get_debug_runs
 from backend.app.core.shopee_source import (
@@ -232,6 +236,18 @@ async def list_deliveries(
         platform,
         search,
     )
+
+
+@router.post("/me/deliveries/messages", response_model=dict[str, str])
+async def read_owned_delivery_messages(
+    body: DeliveryMessagesRequest,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Load saved message text for the selected deliveries without simulating a send."""
+    response.headers["Cache-Control"] = "no-store"
+    return await get_delivery_messages(db, current_user.id, body.ids)
 
 
 @router.post(
