@@ -2,6 +2,7 @@
 
 import { Tabs } from "@base-ui/react/tabs";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DestinationSettings } from "@/features/settings/components/DestinationSettings";
@@ -15,6 +16,8 @@ import { affiliateProviders } from "@/lib/affiliate-providers";
 import { SourceGroups } from "@/features/source-groups/SourceGroups";
 import { GamingOfferSettings, GamingPolicyProvider } from "@/features/offer-routing/GamingOfferSettings";
 
+const sourceTabClassName = "min-h-10 rounded-md px-4 text-sm font-medium text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-active:bg-muted data-active:text-foreground";
+
 export function SettingsEditor({
   initialData,
   section,
@@ -23,6 +26,7 @@ export function SettingsEditor({
   section: SettingsSection;
 }) {
   const settings = useSettings(initialData);
+  const [source, setSource] = useState("telegram");
   const selectedSources = initialData.sources.filter(({ url }) => settings.selectedSources.includes(url));
   const searchParams = useSearchParams();
   const selectedProvider = affiliateProviders.find(
@@ -63,62 +67,73 @@ export function SettingsEditor({
         </GamingPolicyProvider>
       ) : null}
       {section === "sources" ? (
-        <Card id="sources" className="gap-0 overflow-hidden py-0">
-          <CardHeader className="border-b p-5 sm:p-6">
-            <CardTitle>Configurar origens de ofertas</CardTitle>
-            <p className="max-w-prose text-sm/6 text-muted-foreground">
-              Escolha entre os grupos disponibilizados pela administração. Para
-              interromper a captura, desmarque todos e salve.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-5 p-5 sm:p-6">
-            {hasUnavailableSources ? (
-              <p className="rounded-lg bg-muted p-3 text-sm">
-                Alguns grupos selecionados anteriormente foram desativados pela
-                administração. Ao salvar, serão mantidos apenas os grupos
-                disponíveis marcados abaixo.
-              </p>
-            ) : null}
-            <SourceGroups
-              catalog={initialData.sources}
-              selectedSources={settings.selectedSources}
-              onSelectionChange={settings.setSelectedSources}
-              disabled={Boolean(settings.busy)}
+        <Tabs.Root value={source} onValueChange={setSource} className="space-y-4">
+          <Tabs.List aria-label="Origens de ofertas" className="flex flex-wrap gap-1 border-b pb-2">
+            <Tabs.Tab value="telegram" className={sourceTabClassName}>Telegram</Tabs.Tab>
+            <Tabs.Tab value="shopee" className={sourceTabClassName}>Shopee</Tabs.Tab>
+          </Tabs.List>
+          <Tabs.Panel value="telegram" keepMounted>
+            <Card id="sources" className="gap-0 overflow-hidden py-0">
+              <CardHeader className="border-b p-5 sm:p-6">
+                <CardTitle>Grupos do Telegram</CardTitle>
+                <p className="max-w-prose text-sm/6 text-muted-foreground">
+                  Escolha entre os grupos disponibilizados pela administração. Para
+                  interromper a captura, desmarque todos e salve.
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-5 p-5 sm:p-6">
+                {hasUnavailableSources ? (
+                  <p className="rounded-lg bg-muted p-3 text-sm">
+                    Alguns grupos selecionados anteriormente foram desativados pela
+                    administração. Ao salvar, serão mantidos apenas os grupos
+                    disponíveis marcados abaixo.
+                  </p>
+                ) : null}
+                <SourceGroups
+                  catalog={initialData.sources}
+                  selectedSources={settings.selectedSources}
+                  onSelectionChange={settings.setSelectedSources}
+                  disabled={Boolean(settings.busy)}
+                />
+                <SourceTermsEditor
+                  mode="blacklist"
+                  sources={selectedSources}
+                  drafts={settings.sourceBlacklists}
+                  onChange={settings.changeSourceBlacklist}
+                  disabled={Boolean(settings.busy)}
+                />
+                <SourceTermsEditor
+                  mode="allowlist"
+                  sources={selectedSources}
+                  drafts={settings.sourceAllowlists}
+                  onChange={settings.changeSourceAllowlist}
+                  disabled={Boolean(settings.busy)}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                  <p className="text-xs text-muted-foreground">
+                    {settings.selectedSources.length} grupos selecionados
+                  </p>
+                  <Button
+                    disabled={Boolean(settings.busy)}
+                    onClick={() => void settings.saveSources()}
+                  >
+                    {settings.busy === "sources"
+                      ? "Salvando…"
+                      : "Salvar origens e filtros"}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </Tabs.Panel>
+          <Tabs.Panel value="shopee" keepMounted>
+            <ShopeeSourceSettings
+              config={settings.configs.find(({ config_type }) => config_type === "shopee_source")}
+              hasCredentials={settings.configs.some(({ config_type }) => config_type === "shopee")}
+              isVisible={source === "shopee"}
             />
-            <SourceTermsEditor
-              mode="blacklist"
-              sources={selectedSources}
-              drafts={settings.sourceBlacklists}
-              onChange={settings.changeSourceBlacklist}
-              disabled={Boolean(settings.busy)}
-            />
-            <SourceTermsEditor
-              mode="allowlist"
-              sources={selectedSources}
-              drafts={settings.sourceAllowlists}
-              onChange={settings.changeSourceAllowlist}
-              disabled={Boolean(settings.busy)}
-            />
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-              <p className="text-xs text-muted-foreground">
-                {settings.selectedSources.length} grupos selecionados
-              </p>
-              <Button
-                disabled={Boolean(settings.busy)}
-                onClick={() => void settings.saveSources()}
-              >
-                {settings.busy === "sources"
-                  ? "Salvando…"
-                  : "Salvar origens e filtros"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+          </Tabs.Panel>
+        </Tabs.Root>
       ) : null}
-      {section === "sources" && <ShopeeSourceSettings
-        config={settings.configs.find(({ config_type }) => config_type === "shopee_source")}
-        hasCredentials={settings.configs.some(({ config_type }) => config_type === "shopee")}
-      />}
       {section === "affiliates" ? (
         <section
           id="affiliates"

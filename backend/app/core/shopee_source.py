@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 CONFIG_TYPE = "shopee_source"
 SOURCE_ID = "shopee-api"
 ADMISSION_LIMIT = 3
+MAX_SEARCHES = 5
 
 Decision = Literal[
     "eligible",
@@ -29,6 +30,13 @@ Decision = Literal[
 ]
 
 
+class ShopeeSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+
+    keyword: str = Field(min_length=3, max_length=80)
+    minimum_discount: int = Field(default=20, ge=1, le=90)
+
+
 class ShopeeSourceSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
 
@@ -36,11 +44,28 @@ class ShopeeSourceSettings(BaseModel):
     debug_mode: bool = False
     keyword: str = Field(default="", max_length=80)
     minimum_discount: int = Field(default=20, ge=1, le=90)
+    searches: list[ShopeeSearch] | None = Field(default=None, max_length=MAX_SEARCHES)
+
+    @property
+    def configured_searches(self) -> list[ShopeeSearch]:
+        """Use the saved list, falling back to the old single-search setting."""
+        if self.searches is not None:
+            return self.searches
+        if len(self.keyword) >= 3:
+            return [
+                ShopeeSearch(
+                    keyword=self.keyword, minimum_discount=self.minimum_discount
+                )
+            ]
+        return []
 
     @model_validator(mode="after")
-    def require_keyword(self):
-        if self.enabled and len(self.keyword) < 3:
-            raise ValueError("Informe pelo menos 3 caracteres para buscar na Shopee.")
+    def validate_searches(self):
+        searches = self.configured_searches
+        if self.enabled and not searches:
+            raise ValueError("Adicione uma busca para ativar a coleta da Shopee.")
+        if len({search.keyword.casefold() for search in searches}) != len(searches):
+            raise ValueError("Não repita termos de busca da Shopee.")
         return self
 
 

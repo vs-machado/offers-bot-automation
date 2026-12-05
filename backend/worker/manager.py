@@ -30,6 +30,7 @@ from backend.app.core.shopee_source import (
     CONFIG_TYPE as SHOPEE_SOURCE_CONFIG,
     SOURCE_ID as SHOPEE_SOURCE_ID,
     ShopeeDebugRun,
+    ShopeeSearch,
     ShopeeSourceSettings,
     evaluate_product,
     parse_product,
@@ -92,6 +93,7 @@ class UserBotInstance:
         self._amazon: AmazonClient | None = None
         self._shopee: ShopeeClient | None = None
         self._shopee_source = ShopeeSourceSettings()
+        self._shopee_search_index = 0
         self._aliexpress: AliExpressClient | None = None
         self._awin: AwinClient | None = None
         self._magalu: MagaluClient | None = None
@@ -284,13 +286,17 @@ class UserBotInstance:
         await self._process_offers(source_chat, message_id, offers, source_image_url)
 
     async def collect_shopee(self) -> None:
-        """Collect at most three fresh, distinct official offers for this tenant."""
+        """Rotate through saved terms while keeping one Shopee request per poll."""
         client = self._shopee
         settings = self._shopee_source
         if not client or not self.shopee_source_active:
             return
+        searches = settings.configured_searches
+        index = self._shopee_search_index % len(searches)
+        search = searches[index]
+        self._shopee_search_index = (index + 1) % len(searches)
         try:
-            nodes = await asyncio.to_thread(client.search_products, settings.keyword)
+            nodes = await asyncio.to_thread(client.search_products, search.keyword)
         except Exception:
             if (
                 settings.debug_mode
@@ -302,8 +308,8 @@ class UserBotInstance:
                     self.user_id,
                     ShopeeDebugRun(
                         observed_at=datetime.now(timezone.utc),
-                        keyword=settings.keyword,
-                        minimum_discount=settings.minimum_discount,
+                        keyword=search.keyword,
+                        minimum_discount=search.minimum_discount,
                         provider_error=True,
                         matching_destinations=len(
                             self._matching_destination_ids("other")
@@ -315,7 +321,7 @@ class UserBotInstance:
         if self._shopee is not client or self._shopee_source is not settings:
             return
         if settings.debug_mode:
-            await self._record_shopee_debug(nodes, settings, observed)
+            await self._record_shopee_debug(nodes, settings, search, observed)
             return
 
         admitted = 0
@@ -328,7 +334,7 @@ class UserBotInstance:
             ):
                 return
             entry = (
-                parse_product(node, settings.minimum_discount)
+                parse_product(node, search.minimum_discount)
                 if isinstance(node, dict)
                 else None
             )
@@ -360,11 +366,15 @@ class UserBotInstance:
             if admitted >= ADMISSION_LIMIT:
                 break
 
-    async def _record_shopee_debug(self, nodes, settings, observed) -> None:
+    async def _record_shopee_debug(
+        self,
+        nodes: list[dict],
+        settings: ShopeeSourceSettings,
+        search: ShopeeSearch,
+        observed: datetime,
+    ) -> None:
         """Explain source decisions without claiming receipts or invoking offer routing."""
-        evaluated = [
-            evaluate_product(node, settings.minimum_discount) for node in nodes
-        ]
+        evaluated = [evaluate_product(node, search.minimum_discount) for node in nodes]
         seen = await asyncio.to_thread(
             recent_observations,
             self.user_id,
@@ -390,8 +400,8 @@ class UserBotInstance:
             self.user_id,
             ShopeeDebugRun(
                 observed_at=observed,
-                keyword=settings.keyword,
-                minimum_discount=settings.minimum_discount,
+                keyword=search.keyword,
+                minimum_discount=search.minimum_discount,
                 matching_destinations=len(self._matching_destination_ids("other")),
                 items=[result for _, result in evaluated],
             ),

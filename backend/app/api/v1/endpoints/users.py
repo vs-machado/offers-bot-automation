@@ -405,11 +405,11 @@ def _validate_config(
         try:
             config_data.config_data = ShopeeSourceSettings.model_validate(
                 config_data.config_data
-            ).model_dump()
+            ).model_dump(exclude_none=True)
         except ValueError as exc:
             raise HTTPException(
                 400,
-                "Informe uma busca de 3 a 80 caracteres e desconto mínimo de 1 a 90%.",
+                "Use até cinco termos diferentes de 3 a 80 caracteres e descontos mínimos de 1 a 90%. Para ativar a coleta, adicione pelo menos uma busca.",
             ) from exc
     if not required_keys:
         return
