@@ -37,11 +37,10 @@ export function PublicationRow({ publication, selected, onOpen }: {
         <span className={styles.metadata}>
           <span className={`min-w-0 truncate text-xs font-semibold text-foreground ${priceAmount ? "max-w-[70%] shrink-0" : ""}`} title={price || undefined}>{priceAmount || price || <span className="font-normal text-muted-foreground">Preço não registrado</span>}</span>
           {paymentTerms && <span className="hidden min-w-0 truncate text-[11px] text-secondary-foreground sm:inline" title={paymentTerms}>{paymentTerms}</span>}
-          {coupon && <span className="inline-flex min-w-0 max-w-36 items-center gap-1 font-mono text-[11px]/4 font-medium text-primary-text" title={`Cupom: ${coupon}`}>
-            <Ticket aria-hidden="true" className="hidden size-3 shrink-0 min-[390px]:inline" />
+          {coupon && <span className="hidden min-w-0 max-w-36 items-center gap-1 font-mono text-[11px]/4 font-medium text-primary-text sm:inline-flex" title={`Cupom: ${coupon}`}>
+            <Ticket aria-hidden="true" className="size-3 shrink-0" />
             <span className="sr-only">Cupom: </span><span className="truncate">{coupon}</span>
           </span>}
-          {latest.platform && <span className="min-w-0 truncate text-[11px] text-muted-foreground sm:hidden" title={store}>{store}</span>}
         </span>
       </td>
       <td role="cell" className={styles.store}><span className="block truncate text-xs text-secondary-foreground" title={store}>{store}</span></td>

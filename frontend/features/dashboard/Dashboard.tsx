@@ -11,7 +11,6 @@ import {
 import { PublicationHistory } from "@/features/dashboard/components/PublicationHistory";
 import { IntegrationAlerts } from "@/features/dashboard/components/IntegrationAlerts";
 import { SetupDialog } from "@/features/setup/SetupDialog";
-import { ShopeeAttribution } from "@/features/shopee-attribution/ShopeeAttribution";
 
 export async function Dashboard() {
   const session = await getSession();
@@ -69,7 +68,7 @@ export async function Dashboard() {
 
   return (
     <>
-      <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className={`mb-4 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 ${isConfigured ? "hidden lg:flex" : "flex"}`}>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
             {isConfigured ? "Visão geral" : "Configure sua automação"}
@@ -100,7 +99,6 @@ export async function Dashboard() {
         ) : null}
       </div>
       <IntegrationAlerts />
-      {configs.some((config) => config.config_type === "shopee") && <ShopeeAttribution />}
       {isConfigured ? (
         <PublicationHistory
           initialData={deliveryHistory}

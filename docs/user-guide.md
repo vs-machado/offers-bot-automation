@@ -125,7 +125,7 @@ may lack coupons or links because those fields were not previously persisted.
 
 ### Shopee commissions by destination
 
-Open **Comissões Shopee por destino** on the dashboard and request the last seven
+Open **Comissões** in the sidebar and request the last seven
 days. The report reads your Shopee Affiliate Open API on demand and counts completed
 orders with a recognized destination tag. Commission is included only when all orders
 in that conversion are completed; it is not a payout statement. Automatic Shopee
