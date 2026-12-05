@@ -1,6 +1,8 @@
 """User-scoped publication history with safe failure messages."""
 
 from datetime import datetime
+from typing import Annotated
+
 from pydantic import BaseModel, Field
 
 from backend.app.core.offer_categories import OfferCategory
@@ -25,12 +27,19 @@ class DeliveryRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     enqueue_ms: int | None = None
+    has_message: bool = False
 
 
 class DeliveryHistory(BaseModel):
     items: list[DeliveryRead]
     total: int
     counts: dict[str, int]
+
+
+class DeliveryMessagesRequest(BaseModel):
+    ids: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        min_length=1, max_length=100
+    )
 
 
 class DeliveryRepost(BaseModel):

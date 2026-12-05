@@ -3,9 +3,8 @@ import { StatusBadge } from "@/features/dashboard/components/StatusBadge";
 import { deliveryStatusLabels, formatDeliveryDate, getDeliveryStage, getDestinationPlatform, getPlatformLabel } from "@/features/dashboard/lib/delivery-presentation";
 import { deliveryTones } from "@/features/dashboard/lib/publication-presentation";
 import type { Delivery } from "@/features/dashboard/types";
-import { DeliveryPreviewAction } from "./DeliveryPreviewAction";
 
-export function DeliveryRow({ delivery, previous }: { delivery: Delivery; previous: Delivery[] }) {
+export function DeliveryRow({ delivery, previous, message }: { delivery: Delivery; previous: Delivery[]; message?: string }) {
   const platform = getDestinationPlatform(delivery.chat_id);
   const tone = deliveryTones[delivery.status];
 
@@ -31,7 +30,12 @@ export function DeliveryRow({ delivery, previous }: { delivery: Delivery; previo
           {delivery.reason_message}
         </p>
       )}
-      <DeliveryPreviewAction key={delivery.id} id={delivery.id} />
+      {message && (
+        <div className="space-y-1 rounded-md border p-2 text-xs">
+          <p className="font-medium">Mensagem preparada</p>
+          <p className="wrap-anywhere whitespace-pre-wrap">{message}</p>
+        </div>
+      )}
       {previous.length > 0 && (
         <div className="border-t pt-2">
           <p className="text-xs font-medium">Registros anteriores</p>

@@ -1,17 +1,19 @@
 import type { DeliveryHistoryData, DeliveryStatus } from "@/features/dashboard/types";
 
-export type DeliveryPreview = {
-  text: string | null;
-  has_image: boolean;
-  status: "eligible" | "waiting" | "blocked";
-  reason: string | null;
-  next_at: string | null;
-};
-
-export async function fetchDeliveryPreview(id: string): Promise<DeliveryPreview> {
-  const response = await fetch(`/api/backend/users/me/deliveries/${encodeURIComponent(id)}/preview`, { cache: "no-store" });
-  if (!response.ok) throw new Error("Não foi possível simular esta publicação.");
-  return response.json();
+export async function fetchDeliveryMessages(ids: string[], signal: AbortSignal): Promise<Record<string, string>> {
+  const messages = Object.create(null) as Record<string, string>;
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const response = await fetch("/api/backend/users/me/deliveries/messages", {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: ids.slice(offset, offset + 100) }),
+      signal,
+    });
+    if (!response.ok) throw new Error("Não foi possível carregar as mensagens salvas.");
+    Object.assign(messages, await response.json());
+  }
+  return messages;
 }
 
 export async function getDeliveryHistory(page: number, status: DeliveryStatus | "", signal: AbortSignal, platform = "", search = ""): Promise<DeliveryHistoryData> {

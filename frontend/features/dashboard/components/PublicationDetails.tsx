@@ -8,6 +8,7 @@ import { AffiliateLinkActions } from "@/features/dashboard/components/AffiliateL
 import { DeliveryRow } from "@/features/dashboard/components/DeliveryRow";
 import { ManualPostAction } from "@/features/dashboard/components/ManualPostAction";
 import { StatusBadge } from "@/features/dashboard/components/StatusBadge";
+import { useDeliveryMessages } from "@/features/dashboard/hooks/use-delivery-messages";
 import { formatDeliveryDate, getPlatformLabel } from "@/features/dashboard/lib/delivery-presentation";
 import { describePublication } from "@/features/dashboard/lib/publication-presentation";
 import type { Publication } from "@/features/dashboard/types";
@@ -54,6 +55,8 @@ export function PublicationDetails({ publication, open, onOpenChange, onClosed, 
   const closeButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const detail = publication && describePublication(publication);
+  const messageIds = detail?.channels.filter(({ current }) => current.has_message).map(({ current }) => current.id) ?? [];
+  const messages = useDeliveryMessages(messageIds, open);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange} onOpenChangeComplete={(isOpen) => { if (!isOpen) onClosed(); }}>
@@ -94,8 +97,10 @@ export function PublicationDetails({ publication, open, onOpenChange, onClosed, 
                 <section aria-labelledby="publication-channel-title">
                   <h3 id="publication-channel-title" className="mb-2 text-sm font-semibold">Envios por canal <span className="ml-1 text-xs font-normal text-muted-foreground tabular-nums">{detail.channels.length}</span></h3>
                   <ul className="divide-y rounded-lg border bg-card">
-                    {detail.channels.map(({ current, previous }) => <DeliveryRow key={current.chat_id} delivery={current} previous={previous} />)}
+                    {detail.channels.map(({ current, previous }) => <DeliveryRow key={current.chat_id} delivery={current} previous={previous} message={messages && "messages" in messages ? messages.messages[current.id] : undefined} />)}
                   </ul>
+                  {messageIds.length > 0 && !messages && <p role="status" className="mt-2 text-xs text-muted-foreground">Carregando mensagens salvas…</p>}
+                  {messages && "error" in messages && <p role="alert" className="mt-2 text-xs text-destructive">{messages.error}</p>}
                 </section>
                 <ManualPostAction
                   deliveryId={detail.linkedDelivery?.id ?? detail.latest.id}
