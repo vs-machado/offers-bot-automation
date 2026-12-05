@@ -37,7 +37,7 @@ export function ShopeeDebugFeed({ isCollecting, hasCredentials }: { isCollecting
         Últimas 12 coletas e decisões dos filtros da fonte, antes das regras de publicação de cada destino.
       </p>
       {!isCollecting && <p className="text-sm text-muted-foreground">
-        {hasCredentials ? "Para registrar novas coletas, habilite a fonte e salve o modo debug na aba Configuração." : "Cadastre as credenciais da Shopee em Afiliados para registrar novas coletas."}
+        {hasCredentials ? "Para registrar novas coletas, selecione Coletar sem publicar (debug) e salve." : "Cadastre as credenciais da Shopee em Afiliados para registrar novas coletas."}
       </p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {runs === null && !error && <p role="status" className="text-sm text-muted-foreground">Carregando o feed…</p>}

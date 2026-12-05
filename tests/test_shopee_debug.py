@@ -31,6 +31,36 @@ class ShopeeDebugFeedTests(IsolatedAsyncioTestCase):
             enabled=True, debug_mode=True, keyword="air fryer", minimum_discount=25
         )
 
+    async def test_saved_terms_rotate_with_their_own_discounts(self):
+        self.bot._shopee_source = ShopeeSourceSettings.model_validate(
+            {
+                "enabled": True,
+                "debug_mode": True,
+                "searches": [
+                    {"keyword": "air fryer", "minimum_discount": 25},
+                    {"keyword": "monitor", "minimum_discount": 35},
+                ],
+            }
+        )
+        self.bot._shopee.search_products.return_value = [product(5)]
+        with (
+            patch("backend.worker.manager.save_debug_run") as save,
+            patch(
+                "backend.worker.manager.recent_observations",
+                side_effect=lambda *_: set(),
+            ),
+        ):
+            for _ in range(3):
+                await self.bot.collect_shopee()
+        self.assertEqual(
+            [call.args for call in self.bot._shopee.search_products.call_args_list],
+            [("air fryer",), ("monitor",), ("air fryer",)],
+        )
+        self.assertEqual(
+            [call.args[1].items[0].decision for call in save.call_args_list],
+            ["eligible", "below_discount", "eligible"],
+        )
+
     async def test_poll_without_destinations_explains_decisions_and_never_routes(self):
         self.bot._shopee.search_products.return_value = [
             product(1, priceDiscountRate=19),
