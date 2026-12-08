@@ -4,7 +4,7 @@ import base64
 import importlib
 import time
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 import httpx
 import sqlalchemy as sa
@@ -19,6 +19,7 @@ from backend.app.core.db.session import get_db
 from backend.app.core.whatsapp import WahaClient
 from backend.app.main import app
 from backend.app.models.user import DestinationChannel
+from backend.app.models.whatsapp_connection import WhatsAppConnection
 from backend.worker.poster import BotPosterError
 from backend.worker.posting_queue import deliver
 from tests.auth_fixtures import SQLiteAsyncSession, create_identity
@@ -132,6 +133,80 @@ class WhatsAppAPITests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["platform"], "whatsapp")
 
+    def test_reconnect_failed_owned_account_can_pair_without_changing_destinations(
+        self,
+    ):
+        user_id, headers = self.login("reconnect@example.com")
+        _, other_headers = self.login("other@example.com")
+        root = "/users/me/whatsapp"
+        connection = WhatsAppConnection(
+            user_id=user_id, name="Test connection", is_default=False
+        )
+        self.session.add(connection)
+        self.session.flush()
+        connection_id = connection.id
+        for enabled, chat in ((True, "123@g.us"), (False, "456@g.us")):
+            self.session.add(
+                DestinationChannel(
+                    user_id=user_id,
+                    connection_id=connection_id,
+                    platform="whatsapp",
+                    chat_id=chat,
+                    enabled=enabled,
+                )
+            )
+        self.session.commit()
+        name = f"offers-user-{user_id}-connection-{connection_id}"
+        path = f"sessions/{name}"
+        query = f"connection_id={connection_id}&session=offers-user-999"
+        with patch.object(
+            WahaClient,
+            "request",
+            side_effect=[
+                httpx.Response(200, json={"status": "FAILED"}),
+                httpx.Response(201, json={"status": "STARTING"}),
+                httpx.Response(200, json={"status": "STARTING"}),
+                httpx.Response(200, json={"status": "SCAN_QR_CODE"}),
+                httpx.Response(
+                    200, content=b"qr", headers={"content-type": "image/png"}
+                ),
+            ],
+        ) as request:
+            self.assertEqual(self.client.post(root).status_code, 401)
+            self.assertEqual(
+                self.client.post(f"{root}?{query}", headers=other_headers).status_code,
+                404,
+            )
+            self.assertEqual(
+                self.client.post(f"{root}?{query}", headers=headers).json(),
+                {"status": "STARTING", "name": None},
+            )
+            self.assertEqual(
+                self.client.get(f"{root}?{query}", headers=headers).json()["status"],
+                "SCAN_QR_CODE",
+            )
+            qr = self.client.get(f"{root}/qr?{query}", headers=headers)
+            self.assertEqual(qr.json(), {"qr": "data:image/png;base64,cXI="})
+            self.assertEqual(qr.headers["cache-control"], "no-store")
+            self.assertEqual(
+                request.await_args_list,
+                [
+                    call("GET", path),
+                    call("POST", f"{path}/restart"),
+                    call("GET", path),
+                    call("GET", path),
+                    call("GET", f"{name}/auth/qr"),
+                ],
+            )
+        self.session.expire_all()
+        self.assertEqual(
+            {
+                row.chat_id: row.enabled
+                for row in self.session.query(DestinationChannel).all()
+            },
+            {"123@g.us": True, "456@g.us": False},
+        )
+
     def test_disconnect_disables_only_owners_whatsapp_destinations(self):
         user_id, headers = self.login("user@example.com")
         other_id, _ = self.login("other@example.com")
@@ -154,6 +229,115 @@ class WhatsAppAPITests(unittest.TestCase):
                 row.enabled, not (row.user_id == user_id and row.platform == "whatsapp")
             )
         self.assertEqual(self.seen[-1][2], f"sessions/offers-user-{user_id}")
+
+    def test_confirmed_repair_of_stuck_session_keeps_routing_paused_and_owned(self):
+        owner, headers = self.login("repair@example.com")
+        other, other_headers = self.login("other@example.com")
+        connection = WhatsAppConnection(user_id=owner, name="Test", is_default=False)
+        self.session.add(connection)
+        self.session.flush()
+        selected = connection.id
+        destinations = [
+            DestinationChannel(
+                user_id=user_id,
+                connection_id=connection_id,
+                platform=platform,
+                chat_id=chat_id,
+                title=chat_id,
+                enabled=True,
+            )
+            for user_id, connection_id, platform, chat_id in (
+                (owner, selected, "whatsapp", "123@g.us"),
+                (owner, None, "whatsapp", "456@g.us"),
+                (owner, None, "telegram", "-100123"),
+                (other, None, "whatsapp", "123@g.us"),
+            )
+        ]
+        self.session.add_all(destinations)
+        self.session.commit()
+        base = "/users/me/whatsapp"
+        query = f"connection_id={selected}"
+        root = f"{base}/re-pair?{query}"
+        name = f"offers-user-{owner}-connection-{selected}"
+        path = f"sessions/{name}"
+        prepare = {"step": "prepare", "confirmed": True}
+        reset = {"step": "reset", "confirmed": True}
+        stopped = httpx.Response(200, json={"status": "STOPPED"})
+        starting = httpx.Response(200, json={"status": "STARTING"})
+        with patch.object(
+            WahaClient,
+            "request",
+            side_effect=[
+                starting,
+                stopped,
+                stopped,
+                stopped,
+                stopped,
+                starting,
+                starting,
+                httpx.Response(200, json={"status": "SCAN_QR_CODE"}),
+                httpx.Response(
+                    200, content=b"qr", headers={"content-type": "image/png"}
+                ),
+            ],
+        ) as request:
+            self.assertEqual(self.client.post(root, json=prepare).status_code, 401)
+            self.assertEqual(
+                self.client.post(root, headers=other_headers, json=reset).status_code,
+                404,
+            )
+            for step in ("prepare", "reset"):
+                self.assertEqual(
+                    self.client.post(
+                        root, headers=headers, json={"step": step, "confirmed": False}
+                    ).status_code,
+                    422,
+                )
+            self.assertEqual(
+                self.client.post(root, headers=headers, json=reset).status_code, 409
+            )
+            request.assert_not_awaited()
+            prepared = self.client.post(root, headers=headers, json=prepare)
+            self.assertEqual(prepared.json()["status"], "STOPPED")
+            self.assertEqual(
+                request.await_args_list,
+                [call("GET", path), call("POST", f"{path}/stop"), call("GET", path)],
+            )
+            self.session.expire_all()
+            self.assertFalse(destinations[0].enabled)
+            result = self.client.post(root, headers=headers, json=reset)
+            self.assertEqual(result.json()["status"], "STARTING")
+            self.assertEqual(result.headers["cache-control"], "no-store")
+            self.assertEqual(
+                self.client.get(f"{base}?{query}", headers=headers).json()["status"],
+                "SCAN_QR_CODE",
+            )
+            self.assertEqual(
+                self.client.get(
+                    f"{base}/qr?{query}", headers=other_headers
+                ).status_code,
+                404,
+            )
+            qr = self.client.get(f"{base}/qr?{query}", headers=headers)
+            self.assertEqual(qr.json(), {"qr": "data:image/png;base64,cXI="})
+            self.assertEqual(qr.headers["cache-control"], "no-store")
+            self.assertEqual(
+                request.await_args_list[3:],
+                [
+                    call("GET", path),
+                    call("POST", f"{path}/logout"),
+                    call("POST", f"{path}/start"),
+                    call("GET", path),
+                    call("GET", path),
+                    call("GET", f"{name}/auth/qr"),
+                ],
+            )
+        self.session.expire_all()
+        self.assertEqual(
+            [row.enabled for row in destinations], [False, True, True, True]
+        )
+        self.assertEqual(destinations[0].connection_id, selected)
+        self.assertEqual(destinations[0].title, "123@g.us")
 
     def test_only_admin_channels_can_be_selected_and_saved(self):
         user_id, headers = self.login("channels@example.com")
@@ -193,6 +377,177 @@ class WhatsAppAPITests(unittest.TestCase):
                 json={"chat_id": chat, "chat_type": kind, "platform": platform},
             )
             self.assertEqual(response.status_code, 422)
+
+
+class WhatsAppLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        env = patch.dict(
+            "os.environ", {"WAHA_BASE_URL": "http://waha", "WAHA_API_KEY": "test"}
+        )
+        env.start()
+        self.addCleanup(env.stop)
+        self.client = WahaClient(7)
+        self.path = "sessions/offers-user-7"
+
+    async def test_repair_refuses_recovered_unconfirmed_and_missing_sessions(self):
+        for operation in (self.client.prepare_repair, self.client.repair):
+            for result in (
+                httpx.Response(200, json={"status": "WORKING"}),
+                httpx.Response(200, json={"status": "SCAN_QR_CODE"}),
+                httpx.Response(200, json={}),
+                BotPosterError("Session missing", status_code=404),
+            ):
+                with self.subTest(operation=operation.__name__, result=result):
+                    self.client.request = AsyncMock(side_effect=[result])
+                    with self.assertRaises(BotPosterError):
+                        await operation()
+                    self.client.request.assert_awaited_once_with("GET", self.path)
+
+    async def test_prepare_on_failed_never_logs_out_if_stop_is_unconfirmed(self):
+        failed = httpx.Response(200, json={"status": "FAILED"})
+        self.client.request = AsyncMock(
+            side_effect=[failed, httpx.Response(204), failed]
+        )
+        with self.assertRaisesRegex(BotPosterError, "não confirmou a parada"):
+            await self.client.prepare_repair()
+        self.assertEqual(
+            self.client.request.await_args_list,
+            [
+                call("GET", self.path),
+                call("POST", f"{self.path}/stop"),
+                call("GET", self.path),
+            ],
+        )
+
+    async def test_repair_does_not_start_or_fall_back_after_unconfirmed_logout(self):
+        for logout_result in (
+            BotPosterError("Unsupported", status_code=405),
+            httpx.ReadTimeout("Uncertain outcome"),
+            httpx.Response(201, json={"status": "STARTING"}),
+            httpx.Response(204),
+        ):
+            with self.subTest(logout_result=logout_result):
+                self.client.request = AsyncMock(
+                    side_effect=[
+                        httpx.Response(200, json={"status": "STOPPED"}),
+                        logout_result,
+                    ]
+                )
+                with self.assertRaises(BotPosterError):
+                    await self.client.repair()
+                self.assertEqual(
+                    self.client.request.await_args_list,
+                    [call("GET", self.path), call("POST", f"{self.path}/logout")],
+                )
+
+    async def test_connect_does_not_mutate_running_or_pairing_sessions(self):
+        for status in (
+            "WORKING",
+            "STARTING",
+            "SCAN_QR_CODE",
+            "PASSKEY_REQUIRED",
+            "PASSKEY_CONFIRMATION_REQUIRED",
+            "UNKNOWN",
+        ):
+            with self.subTest(status=status):
+                self.client.request = AsyncMock(
+                    return_value=httpx.Response(200, json={"status": status})
+                )
+                self.assertEqual((await self.client.start())["status"], status)
+                self.assertTrue(
+                    all(
+                        args == call("GET", self.path)
+                        for args in self.client.request.await_args_list
+                    )
+                )
+
+    async def test_unavailable_restart_stops_failed_session_before_starting_it(self):
+        pending = httpx.Response(200, json={"status": "STARTING"})
+        failed = httpx.Response(200, json={"status": "FAILED"})
+        stopped = httpx.Response(200, json={"status": "STOPPED"})
+        self.client.request = AsyncMock(
+            side_effect=[
+                failed,
+                BotPosterError("Unsupported route", status_code=405),
+                failed,
+                stopped,
+                stopped,
+                pending,
+                httpx.Response(200, json={"status": "WORKING"}),
+            ]
+        )
+        self.assertEqual((await self.client.start())["status"], "WORKING")
+        self.assertEqual(
+            self.client.request.await_args_list,
+            [
+                call("GET", self.path),
+                call("POST", f"{self.path}/restart"),
+                call("GET", self.path),
+                call("POST", f"{self.path}/stop"),
+                call("GET", self.path),
+                call("POST", f"{self.path}/start"),
+                call("GET", self.path),
+            ],
+        )
+
+    async def test_unavailable_restart_does_not_stop_session_that_recovered(self):
+        working = httpx.Response(200, json={"status": "WORKING"})
+        self.client.request = AsyncMock(
+            side_effect=[
+                httpx.Response(200, json={"status": "FAILED"}),
+                BotPosterError("Unsupported route", status_code=404),
+                working,
+                working,
+            ]
+        )
+        self.assertEqual((await self.client.start())["status"], "WORKING")
+        self.assertEqual(
+            [
+                args
+                for args in self.client.request.await_args_list
+                if args.args[0] == "POST"
+            ],
+            [call("POST", f"{self.path}/restart")],
+        )
+
+    async def test_fallback_does_not_start_if_stop_cannot_be_confirmed(self):
+        failed = httpx.Response(200, json={"status": "FAILED"})
+        self.client.request = AsyncMock(
+            side_effect=[
+                failed,
+                BotPosterError("Unsupported route", status_code=501),
+                failed,
+                httpx.Response(204),
+                failed,
+                failed,
+            ]
+        )
+        self.assertEqual((await self.client.start())["status"], "FAILED")
+        self.assertNotIn(
+            call("POST", f"{self.path}/start"), self.client.request.await_args_list
+        )
+
+    async def test_ambiguous_restart_error_is_not_retried(self):
+        for error in (
+            httpx.ReadTimeout("Restart timed out"),
+            BotPosterError("Unavailable", status_code=503),
+        ):
+            with self.subTest(error=error):
+                self.client.request = AsyncMock(
+                    side_effect=[
+                        httpx.Response(200, json={"status": "FAILED"}),
+                        error,
+                    ]
+                )
+                with self.assertRaises(type(error)):
+                    await self.client.start()
+                self.assertEqual(
+                    self.client.request.await_args_list,
+                    [
+                        call("GET", self.path),
+                        call("POST", f"{self.path}/restart"),
+                    ],
+                )
 
 
 class WhatsAppDeliveryTests(unittest.IsolatedAsyncioTestCase):

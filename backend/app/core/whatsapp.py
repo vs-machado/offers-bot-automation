@@ -55,13 +55,14 @@ class WahaClient:
 
     async def status(self, *, include_session: bool = False) -> dict:
         """Return only connection state and account display name for this tenant."""
+        missing = {"session_exists": False} if include_session else {}
         if not self.base_url or not self.api_key:
-            return {"status": "UNCONFIGURED", "name": None}
+            return {"status": "UNCONFIGURED", "name": None, **missing}
         try:
             response = await self.request("GET", f"sessions/{self.session}")
         except BotPosterError as exc:
             if exc.status_code == 404:
-                return {"status": "STOPPED", "name": None}
+                return {"status": "STOPPED", "name": None, **missing}
             raise
         data = response.json()
         return {
@@ -71,9 +72,10 @@ class WahaClient:
         }
 
     async def start(self) -> dict:
-        """Create or resume this tenant's session; never restart a working account."""
+        """Create or resume this tenant's session without clearing pairing data."""
+        path = f"sessions/{self.session}"
         try:
-            response = await self.request("GET", f"sessions/{self.session}")
+            response = await self.request("GET", path)
         except BotPosterError as exc:
             if exc.status_code != 404:
                 raise
@@ -83,10 +85,87 @@ class WahaClient:
         else:
             state = response.json().get("status")
             if state == "FAILED":
-                await self.request("POST", f"sessions/{self.session}/restart")
+                await self._restart_failed(path)
             elif state == "STOPPED":
-                await self.request("POST", f"sessions/{self.session}/start")
+                await self.request("POST", f"{path}/start")
         return await self.status()
+
+    async def _restart_failed(self, path: str) -> None:
+        """Use WAHA restart, with a non-logout fallback only if unavailable."""
+        try:
+            await self.request("POST", f"{path}/restart")
+        except BotPosterError as exc:
+            if exc.status_code not in (404, 405, 501):
+                # A timeout or ambiguous failure may already have started recovery.
+                raise
+            state = (await self.request("GET", path)).json().get("status")
+            if state != "FAILED":
+                return
+            # Only the named stop endpoint is safe: the legacy stop can log out.
+            await self.request("POST", f"{path}/stop")
+            state = (await self.request("GET", path)).json().get("status")
+            if state == "STOPPED":
+                await self.request("POST", f"{path}/start")
+
+    async def prepare_repair(self) -> dict:
+        """Stop a troubled session without touching its pairing; require a confirmed stop."""
+        path = f"sessions/{self.session}"
+        state = await self._repair_state(path)
+        if state not in (
+            "STARTING",
+            "FAILED",
+            "STOPPED",
+        ):
+            raise BotPosterError(
+                "A conexão mudou. Consulte o status antes de continuar."
+            )
+        if state != "STOPPED":
+            await self.request("POST", f"{path}/stop")
+        return await self._require_stopped_for_repair()
+
+    async def _require_stopped_for_repair(self) -> dict:
+        # Unlike status(), do not interpret a missing status field as STOPPED.
+        if await self._repair_state(f"sessions/{self.session}") != "STOPPED":
+            raise BotPosterError(
+                "O WhatsApp não confirmou a parada. Consulte o status."
+            )
+        return {"status": "STOPPED", "name": None, "session_exists": True}
+
+    async def _repair_state(self, path: str) -> str | None:
+        response = await self.request("GET", path)
+        try:
+            return response.json().get("status") if response.is_success else None
+        except (ValueError, AttributeError):
+            return None
+
+    async def repair(self) -> dict:
+        """Clear pairing only after a fresh stopped-state check, then start the same session."""
+        await self._require_stopped_for_repair()
+        path = f"sessions/{self.session}"
+        try:
+            # The legacy logout deletes the session and its configuration.
+            response = await self.request("POST", f"{path}/logout")
+            if not response.is_success or response.json().get("status") != "STOPPED":
+                raise ValueError("Logout did not confirm STOPPED")
+        except BotPosterError as exc:
+            if exc.status_code in (404, 405, 501):
+                raise BotPosterError(
+                    "Logout não disponível nesta instalação do WAHA. Fale com o administrador."
+                ) from exc
+            raise BotPosterError(
+                "Não foi possível confirmar o logout. Consulte o status antes de tentar novamente."
+            ) from exc
+        except (httpx.HTTPError, ValueError, AttributeError) as exc:
+            raise BotPosterError(
+                "Não foi possível confirmar o logout. Consulte o status antes de tentar novamente."
+            ) from exc
+        try:
+            await self.request("POST", f"{path}/start")
+            return await self.status()
+        except (BotPosterError, httpx.HTTPError, ValueError, AttributeError) as exc:
+            raise BotPosterError(
+                "Vínculo removido, mas o início não foi confirmado. Consulte o status; se estiver desconectado, use Conectar WhatsApp."
+            ) from exc
 
     async def qr(self) -> str:
         """Return a private QR data URI; do not cache or send it to third parties."""
