@@ -16,6 +16,7 @@ export const createWhatsAppConnection = (name: string) => request<WhatsAppConnec
 export const renameWhatsAppConnection = (id: number, name: string) => request<WhatsAppConnectionSummary>(`/connections/${id}`, "PUT", { name });
 export const getWhatsAppStatus = (id?: number) => request<WhatsAppStatus>(scoped("", id));
 export const startWhatsApp = (id?: number) => request<WhatsAppStatus>(scoped("", id), "POST");
+export const rePairWhatsApp = (step: "prepare" | "reset", id?: number) => request<WhatsAppStatus>(scoped("/re-pair", id), "POST", { step, confirmed: true });
 export const disconnectWhatsApp = (id?: number) => request<void>(scoped("", id), "DELETE");
 export const getWhatsAppQr = (id?: number) => request<{ qr: string }>(scoped("/qr", id));
 export const getWhatsAppGroups = (id?: number) => request<WhatsAppChat[]>(scoped("/groups", id));

@@ -16,6 +16,22 @@ const statusLabels: Record<string, string> = {
   PASSKEY_CONFIRMATION_REQUIRED: "Confirme vinculação no seu celular.",
 };
 
+function StartingHelp({ disabled, refresh, hasError, onPrepareRepair }: { disabled: boolean; refresh: () => Promise<void>; hasError: boolean; onPrepareRepair: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 60_000);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!slow) return null;
+  return <div className="space-y-2 text-sm">
+    <p role="status">O WhatsApp ainda não confirmou a conexão. Se continuar assim, você pode preparar um novo QR.</p>
+    <div className="flex flex-wrap gap-2">
+      {!hasError ? <Button variant="outline" disabled={disabled} onClick={() => void refresh()}>Consultar status</Button> : null}
+      <Button variant="outline" disabled={disabled} onClick={onPrepareRepair}>Preparar novo QR</Button>
+    </div>
+  </div>;
+}
+
 type Props = ({
   connectionOnly?: false;
   destinations: DestinationSummary[];
@@ -40,6 +56,7 @@ export function WhatsAppConnection({ destinations = [], saveDestination, connect
   const [chatType, setChatType] = useState<"group" | "channel">("channel");
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const disabled = whatsapp.busy || busy;
+  const repairReady = whatsapp.repairPrepared && whatsapp.connection.status === "STOPPED";
   const connected = whatsapp.connection.status === "WORKING";
   const chats = chatType === "group" ? whatsapp.groups : whatsapp.channels;
   const chatsError = chatType === "group" ? whatsapp.groupsError : whatsapp.channelsError;
@@ -53,6 +70,12 @@ export function WhatsAppConnection({ destinations = [], saveDestination, connect
     }
   }
 
+  function prepareRepair() {
+    if (window.confirm("Parar esta conexão e pausar os envios dos destinos desta conta? O vínculo atual será mantido até você confirmar a geração do novo QR.")) {
+      void whatsapp.prepareRepair();
+    }
+  }
+
   async function addDestination() {
     const chat = chats.find((item) => item.id === chatId);
     if (chat && saveDestination && await saveDestination({ chat_id: chat.id, title: chat.name, chat_type: chatType, enabled: true, platform: "whatsapp", connection_id: connectionId })) {
@@ -63,9 +86,17 @@ export function WhatsAppConnection({ destinations = [], saveDestination, connect
   return <div className="space-y-4">
     <p aria-live="polite" className="flex items-center gap-2"><PlatformLogo platform="whatsapp" />{statusLabels[whatsapp.connection.status] ?? whatsapp.connection.status}{whatsapp.connection.name ? ` · ${whatsapp.connection.name}` : ""}</p>
     {whatsapp.error ? <p role="alert" className="text-sm text-destructive">{whatsapp.error}</p> : null}
-    {whatsapp.error ? <Button variant="outline" disabled={disabled} onClick={() => void whatsapp.refresh()}>Tentar novamente</Button> : null}
-    {["STOPPED", "FAILED"].includes(whatsapp.connection.status) ? <Button disabled={disabled} onClick={() => void whatsapp.start()}>Conectar WhatsApp</Button> : null}
-    {whatsapp.qr ? <div className="space-y-3"><p className="text-sm">No celular: WhatsApp → Aparelhos conectados → Conectar aparelho. QR atualizado automaticamente.</p><Image src={whatsapp.qr} unoptimized width={256} height={256} alt="QR para conectar sua conta WhatsApp" className="rounded-lg bg-white p-2" /></div> : null}
+    {whatsapp.error ? <Button variant="outline" disabled={disabled} onClick={() => void whatsapp.refresh()}>Consultar status</Button> : null}
+    {!repairReady && ["STOPPED", "FAILED"].includes(whatsapp.connection.status) ? <div className="flex flex-wrap gap-2">
+      <Button disabled={disabled} onClick={() => void whatsapp.start()}>Conectar WhatsApp</Button>
+      {whatsapp.connection.status === "FAILED" || whatsapp.connection.session_exists ? <Button variant="outline" disabled={disabled} onClick={prepareRepair}>Preparar novo QR</Button> : null}
+    </div> : null}
+    {whatsapp.connection.status === "STARTING" ? <StartingHelp disabled={disabled} refresh={whatsapp.refresh} hasError={Boolean(whatsapp.error)} onPrepareRepair={prepareRepair} /> : null}
+    {repairReady ? <div className="space-y-3 rounded-lg bg-muted p-3 text-sm">
+      <p>Gerar um novo QR removerá o vínculo atual e os dados da sessão armazenados no WAHA. Escaneie o QR com o mesmo número. Seus grupos, canais e configurações de destino serão mantidos, mas você precisará reativar os envios manualmente. Se cancelar, a conexão continuará parada e os envios continuarão pausados.</p>
+      <div className="flex flex-wrap gap-2"><Button variant="destructive" disabled={disabled || Boolean(whatsapp.error)} onClick={() => void whatsapp.resetPairing()}>Remover vínculo e gerar novo QR</Button><Button variant="outline" disabled={disabled} onClick={whatsapp.cancelRepair}>Cancelar</Button></div>
+    </div> : null}
+    {whatsapp.connection.status === "SCAN_QR_CODE" && whatsapp.qr ? <div className="space-y-3"><p className="text-sm">No celular: WhatsApp → Aparelhos conectados → Conectar aparelho. QR atualizado automaticamente.</p><Image src={whatsapp.qr} unoptimized width={256} height={256} alt="QR para conectar sua conta WhatsApp" className="rounded-lg bg-white p-2" /></div> : null}
     {connected ? <div className="space-y-3">
       <div className="flex flex-wrap gap-2">{!connectionOnly ? <Button variant="outline" disabled={disabled} onClick={() => void whatsapp.loadGroups()}>Atualizar destinos</Button> : null}<Button variant="outline" disabled={disabled} onClick={() => setConfirmDisconnect(true)}>Desconectar conta</Button></div>
       {!connectionOnly ? <><div className="space-y-2">

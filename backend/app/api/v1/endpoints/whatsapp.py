@@ -1,12 +1,13 @@
 """Authenticated WhatsApp connection endpoints; no client-supplied session names."""
 
 from datetime import datetime, timezone
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from backend.app.api.v1.endpoints.auth import get_current_user
 from backend.app.core.db.session import get_db
@@ -38,6 +39,12 @@ router = APIRouter(prefix="/users/me/whatsapp", tags=["WhatsApp"])
 class ConnectionName(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=100)
+
+
+class RepairConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    step: Literal["prepare", "reset"]
+    confirmed: StrictBool
 
 
 async def get_connection(
@@ -238,15 +245,72 @@ async def status(
 ):
     """Read only the current user's WhatsApp connection state."""
     response.headers["Cache-Control"] = "no-store"
-    return await call(client_for(user.id, connection).status())
+    return await call(client_for(user.id, connection).status(include_session=True))
 
 
 @router.post("")
 async def start(
-    user: User = Depends(get_current_user), connection=Depends(get_connection)
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    connection=Depends(get_connection),
 ):
     """Start pairing for the authenticated user without altering other sessions."""
+    await lock_connection_lifecycle(db, user.id)
     return await call(client_for(user.id, connection).start())
+
+
+async def lock_connection_lifecycle(db: AsyncSession, user_id: int) -> None:
+    """Serialize app lifecycle requests against routing edits and each other."""
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+
+
+def connection_destinations(user_id, connection):
+    """Match only this connection's WhatsApp routing, including legacy primary rows."""
+    if connection is None:
+        routing = DestinationChannel.connection_id.is_(None)
+    else:
+        routing = DestinationChannel.connection_id == connection.id
+        if connection.is_default:
+            routing |= DestinationChannel.connection_id.is_(None)
+    return (
+        DestinationChannel.user_id == user_id,
+        DestinationChannel.platform == "whatsapp",
+        routing,
+    )
+
+
+@router.post("/re-pair")
+async def re_pair(
+    body: RepairConfirmation,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    connection=Depends(get_connection),
+):
+    """Stop and pause an owned session, or reset its pairing after separate confirmation."""
+    if not body.confirmed:
+        raise HTTPException(422, "Confirme a ação antes de continuar.")
+    response.headers["Cache-Control"] = "no-store"
+    await lock_connection_lifecycle(db, user.id)
+    client = client_for(user.id, connection)
+    destinations = connection_destinations(user.id, connection)
+    if body.step == "prepare":
+        stopped = await call(client.prepare_repair())
+        await db.execute(
+            update(DestinationChannel).where(*destinations).values(enabled=False)
+        )
+        await db.commit()
+        return stopped
+    enabled = (
+        await db.execute(
+            select(DestinationChannel.id)
+            .where(*destinations, DestinationChannel.enabled.is_(True))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if enabled is not None:
+        raise HTTPException(409, "Prepare o novo QR para pausar os envios primeiro.")
+    return await call(client.repair())
 
 
 @router.get("/qr")
@@ -275,21 +339,14 @@ async def disconnect(
     connection=Depends(get_connection),
 ):
     """Unlink account and disable its destinations so queued sends are cancelled."""
+    await lock_connection_lifecycle(db, user.id)
     await db.execute(
         update(DestinationChannel)
-        .where(
-            DestinationChannel.user_id == user.id,
-            DestinationChannel.platform == "whatsapp",
-            (DestinationChannel.connection_id == connection.id)
-            | DestinationChannel.connection_id.is_(None)
-            if connection and connection.is_default
-            else DestinationChannel.connection_id == connection.id
-            if connection
-            else DestinationChannel.connection_id.is_(None),
-        )
+        .where(*connection_destinations(user.id, connection))
         .values(enabled=False)
     )
     await db.commit()
+    await lock_connection_lifecycle(db, user.id)
     await call(client_for(user.id, connection).disconnect())
 
 

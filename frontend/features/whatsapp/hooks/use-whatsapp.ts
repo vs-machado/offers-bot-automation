@@ -14,7 +14,11 @@ export function useWhatsApp({ connectionOnly = false, connectionId }: { connecti
   const [groupsError, setGroupsError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const lock = useRef(false);
+  const [actionError, setActionError] = useState("");
+  const [repairPrepared, setRepairPrepared] = useState(false);
+  const actionPending = useRef(false);
+  const statusPoll = useRef<Promise<void> | null>(null);
+  const connectionScope = useRef<object | null>(null);
   const lastStatus = useRef("");
 
   const fetchChats = useCallback(async () => {
@@ -35,74 +39,112 @@ export function useWhatsApp({ connectionOnly = false, connectionId }: { connecti
     }
   }, [connectionId]);
 
-  const refresh = useCallback(async () => {
-    if (lock.current) return;
-    lock.current = true;
-    try {
-      const status = await api.getWhatsAppStatus(connectionId);
-      setConnection(status);
-      if (status.status === "SCAN_QR_CODE") {
-        setQr((await api.getWhatsAppQr(connectionId)).qr);
-      } else {
-        setQr("");
-      }
-      if (!connectionOnly && status.status === "WORKING" && lastStatus.current !== "WORKING") {
-        await fetchChats();
-      } else if (status.status !== "WORKING") {
-        setGroups([]);
-        setChannels([]);
-        setGroupsError("");
-        setChannelsError("");
-      }
-      lastStatus.current = status.status;
-      setError("");
-    } catch (cause) {
-      setError(getRequestErrorMessage(cause, "Não foi possível consultar o WhatsApp."));
-    } finally {
-      lock.current = false;
+  const applyStatus = useCallback(async (status: WhatsAppStatus) => {
+    const previous = lastStatus.current;
+    lastStatus.current = status.status;
+    if (previous !== status.status) setActionError("");
+    setConnection(status);
+    if (status.status !== "STOPPED" || status.session_exists === false) setRepairPrepared(false);
+    if (status.status !== "SCAN_QR_CODE") setQr("");
+    if (!connectionOnly && status.status === "WORKING" && previous !== "WORKING") {
+      await fetchChats();
+    } else if (status.status !== "WORKING") {
+      setGroups([]);
+      setChannels([]);
+      setGroupsError("");
+      setChannelsError("");
     }
-  }, [connectionOnly, connectionId, fetchChats]);
+    if (status.status === "SCAN_QR_CODE") {
+      try {
+        setQr((await api.getWhatsAppQr(connectionId)).qr);
+      } catch (cause) {
+        setQr("");
+        throw cause;
+      }
+    }
+  }, [connectionId, connectionOnly, fetchChats]);
+
+  const refresh = useCallback(async () => {
+    if (actionPending.current || statusPoll.current) return;
+    const poll = (async () => {
+      try {
+        await applyStatus(await api.getWhatsAppStatus(connectionId));
+        setError("");
+      } catch (cause) {
+        setError(getRequestErrorMessage(cause, "Não foi possível consultar o WhatsApp."));
+      }
+    })();
+    statusPoll.current = poll;
+    try {
+      await poll;
+    } finally {
+      statusPoll.current = null;
+    }
+  }, [applyStatus, connectionId]);
 
   useEffect(() => {
+    connectionScope.current = {};
     const initial = setTimeout(() => void refresh(), 0);
     const timer = setInterval(() => void refresh(), 5000);
-    return () => { clearTimeout(initial); clearInterval(timer); };
+    return () => {
+      connectionScope.current = null;
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
   }, [refresh]);
 
   async function run(operation: () => Promise<void>) {
-    if (lock.current) return false;
-    lock.current = true;
+    if (actionPending.current) return false;
+    actionPending.current = true;
+    const scope = connectionScope.current;
     setBusy(true);
-    setError("");
     try {
+      // Give the user action priority over subsequent polls without racing an in-flight read.
+      await statusPoll.current;
+      if (!scope || scope !== connectionScope.current) return false;
+      setError("");
+      setActionError("");
       await operation();
       return true;
     } catch (cause) {
-      setError(getRequestErrorMessage(cause, "Não foi possível atualizar o WhatsApp."));
+      setActionError(getRequestErrorMessage(cause, "Não foi possível atualizar o WhatsApp."));
       return false;
     } finally {
-      lock.current = false;
+      actionPending.current = false;
       setBusy(false);
     }
   }
 
+  async function applyPairingStatus(status: WhatsAppStatus) {
+    try {
+      await applyStatus(status);
+    } catch (cause) {
+      setError(getRequestErrorMessage(cause, "Não foi possível obter o QR do WhatsApp."));
+    }
+  }
+
   function start() {
+    return run(async () => applyPairingStatus(await api.startWhatsApp(connectionId)));
+  }
+
+  function prepareRepair() {
     return run(async () => {
-      setConnection(await api.startWhatsApp(connectionId));
-      lastStatus.current = "";
+      await applyStatus(await api.rePairWhatsApp("prepare", connectionId));
+      setRepairPrepared(true);
+    });
+  }
+
+  function resetPairing() {
+    return run(async () => {
+      setRepairPrepared(false);
+      await applyPairingStatus(await api.rePairWhatsApp("reset", connectionId));
     });
   }
 
   function disconnect() {
     return run(async () => {
       await api.disconnectWhatsApp(connectionId);
-      setConnection({ status: "STOPPED", name: null });
-      setQr("");
-      setGroups([]);
-      setChannels([]);
-      setGroupsError("");
-      setChannelsError("");
-      lastStatus.current = "";
+      await applyStatus({ status: "STOPPED", name: null });
     });
   }
 
@@ -110,5 +152,5 @@ export function useWhatsApp({ connectionOnly = false, connectionId }: { connecti
     return run(fetchChats);
   }
 
-  return { connection, qr, groups, channels, groupsError, channelsError, busy, error, start, disconnect, loadGroups, refresh };
+  return { connection, qr, groups, channels, groupsError, channelsError, busy, error: error || actionError, start, disconnect, loadGroups, refresh, repairPrepared, prepareRepair, resetPairing, cancelRepair: () => setRepairPrepared(false) };
 }

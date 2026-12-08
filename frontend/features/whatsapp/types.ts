@@ -1,6 +1,6 @@
 import type { OfferCategory } from "@/shared/contracts/user-config";
 
-export type WhatsAppStatus = { status: string; name: string | null };
+export type WhatsAppStatus = { status: string; name: string | null; session_exists?: boolean };
 export type WhatsAppConnectionSummary = { id: number; name: string; is_default: boolean };
 export type WhatsAppChat = { id: string; name: string };
 

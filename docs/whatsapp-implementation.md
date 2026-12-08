@@ -327,6 +327,31 @@ The **Destinations** screen (`/settings/destinations#whatsapp`) combines account
 connection, a single group/channel management list, and collapsible publication
 controls. The old `/whatsapp` route redirects here. Saved destinations remain
 visible while disconnected; reconnecting never enables them automatically.
+Connect checks the owned WAHA session: it creates a missing session, starts a
+stopped session, or restarts a failed session without logging out. If WAHA does
+not expose restart, Connect only uses the named stop/start endpoints after
+rechecking that the session is still failed and confirming the stop. Recovery
+leaves stored pairing and destination settings intact. WAHA can return
+`STARTING` while it reconnects; the panel polls until WAHA reports the current
+state and fetches a QR only during `SCAN_QR_CODE`. After one minute in
+`STARTING`, or immediately in `FAILED`, the owner can choose **Preparar novo QR**.
+The first confirmation stops the named session without clearing credentials and
+disables publishing for its destinations, retaining their routing and settings.
+After WAHA confirms `STOPPED`, a separate confirmation calls the named logout
+endpoint and starts the same session only if logout confirms `STOPPED`. Polling
+then shows a QR if WAHA reaches `SCAN_QR_CODE`. Pair the same number and explicitly
+re-enable destinations after checking permissions. Cancelling after preparation
+leaves the connection stopped, existing pairing intact, and publication paused.
+
+[WAHA logout](https://waha.devlike.pro/docs/how-to/sessions/#logout-session)
+clears stored authentication and session data but keeps session configuration.
+There is no status-conditional logout API. Re-pair checks for a stopped session
+immediately before logout, and the API serializes lifecycle and routing requests
+from this app. Operators must not start or modify that session directly in WAHA
+during re-pairing. If named logout is unsupported or the outcome cannot be
+confirmed, the app does not retry or fall back to legacy logout, session deletion,
+or storage edits. Check status and the installed WAHA version and session logs
+before taking further action. A new QR is not guaranteed if the engine cannot start.
 The dashboard checks connection health on entry, every minute while visible,
 and when returning to the page. Disconnected sessions show an explicit alert
 linking to `/settings/destinations#whatsapp`; upstream outages are shown as
