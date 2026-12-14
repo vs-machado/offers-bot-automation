@@ -33,6 +33,12 @@ ML_COUPON_REDEEM_RE = re.compile(
     rf"(^|;)[^\w;\n]*resgate[ \t]+aqui[ \t]*:[ \t]*(?:\r?\n[ \t]*)?({URL_RE.pattern})",
     re.IGNORECASE | re.MULTILINE,
 )
+DISCOUNT_LINE_RE = re.compile(r"\d+%\s*(?:OFF|desconto)", re.IGNORECASE)
+R_DISCOUNT_LINE_RE = re.compile(r"R\$\s*\d+(?:[\d.,]*)\s+OFF", re.IGNORECASE)
+REDEMPTION_TUTORIAL_RE = re.compile(
+    r"^[^\w\n]*(?:tutorial|passo a passo)\s+(?:para|de)\s+(?:o\s+)?resgate\b",
+    re.IGNORECASE | re.MULTILINE,
+)
 AMAZON_HOST_RE = re.compile(
     r"(^|\.)amazon\.com\.br$|(^|\.)amzn\.to$|(^|\.)link\.amazon$", re.IGNORECASE
 )
@@ -212,6 +218,16 @@ def expand_magalu_short_links(text: str) -> str:
     return URL_RE.sub(replace_url, text)
 
 
+def is_coupon_redemption_tutorial(text: str) -> bool:
+    """Recognize discount bulletins with source-provided redemption steps."""
+    heading = text.partition("\n")[0]
+    return bool(
+        re.search(r"\bcup(?:om|ons)\b", heading, re.IGNORECASE)
+        and (DISCOUNT_LINE_RE.search(heading) or R_DISCOUNT_LINE_RE.search(heading))
+        and REDEMPTION_TUTORIAL_RE.search(text)
+    )
+
+
 def _extract_offers(text: str, llm_res: dict | None) -> list[Offer]:
     """Extract at most one offer per message, keeping its supported URLs together."""
     logger = logging.getLogger(__name__)
@@ -244,7 +260,13 @@ def _extract_offers(text: str, llm_res: dict | None) -> list[Offer]:
             )
         )
     )
-    if is_ml_bulletin and not ml_product_urls and not has_product_label:
+    # Legacy tutorials need their converted link in the original redemption step.
+    if (
+        is_ml_bulletin
+        and not ml_product_urls
+        and not has_product_label
+        and (ml_coupon_urls or not is_coupon_redemption_tutorial(text))
+    ):
         coupon_urls = [
             url
             for url in ml_urls
@@ -270,7 +292,9 @@ def _extract_offers(text: str, llm_res: dict | None) -> list[Offer]:
                     meli_plus_only=is_meli_plus_only(text),
                     platform=PLATFORM_MERCADO_LIVRE,
                     all_urls=tuple(coupon_urls),
-                    llm_result={"classification": "coupon"},
+                    llm_result=llm_res
+                    if llm_res and llm_res.get("classification") == "coupon"
+                    else {"classification": "coupon"},
                     raw_text=raw_text.strip(),
                     ml_coupon_only=True,
                 )
