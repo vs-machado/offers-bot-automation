@@ -12,10 +12,27 @@ import httpx
 from .llm_parser import parse_with_llm, parse_with_llm_async
 from .source_cleanup import clean_source_advertising
 from .magalu import SHORT_HOSTS, is_magalu_url, resolve_product_url, valid_url
+from .ml_coupon import (
+    ML_COUPON_PAGE_HOSTS,
+    ML_SEC_PATH_RE,
+    ML_SHORT_HOSTS,
+    normalize_coupon_promotion_link,
+)
 
 
 URL_RE = re.compile(r"https?://[^\s<>()]+", re.IGNORECASE)
 ML_HOST_RE = re.compile(r"(^|\.)mercadolivre\.com\.br$|(^|\.)meli\.la$", re.IGNORECASE)
+ML_COUPON_HEADER_RE = re.compile(
+    r"\bcup(?:om|ons)\s+(?:(?:do|no)\s+)?mercado\s+livre\b", re.IGNORECASE
+)
+ML_COUPON_HEADING_RE = re.compile(
+    rf"^[^\w]*(?:(?:novos?|lista\s+de)\s+)?{ML_COUPON_HEADER_RE.pattern}",
+    re.IGNORECASE,
+)
+ML_COUPON_REDEEM_RE = re.compile(
+    rf"(^|;)[^\w;\n]*resgate[ \t]+aqui[ \t]*:[ \t]*(?:\r?\n[ \t]*)?({URL_RE.pattern})",
+    re.IGNORECASE | re.MULTILINE,
+)
 AMAZON_HOST_RE = re.compile(
     r"(^|\.)amazon\.com\.br$|(^|\.)amzn\.to$|(^|\.)link\.amazon$", re.IGNORECASE
 )
@@ -142,6 +159,7 @@ class Offer:
     llm_result: dict | None = None
     llm_product: dict | None = None
     raw_text: str = ""
+    ml_coupon_only: bool = False
 
 
 def extract_offers(text: str) -> list[Offer]:
@@ -198,8 +216,69 @@ def _extract_offers(text: str, llm_res: dict | None) -> list[Offer]:
     """Extract at most one offer per message, keeping its supported URLs together."""
     logger = logging.getLogger(__name__)
     raw_text = text
+    ml_coupon_urls = _ml_coupon_short_urls(text)
+    source_urls = tuple(
+        dict.fromkeys(clean_offer_url(url) for url in URL_RE.findall(text))
+    )
+    ml_urls = [url for url in source_urls if is_mercado_livre_url(url)]
+    ml_product_urls = [url for url in ml_urls if extract_ml_ids(url)]
+    has_product_label = bool(
+        re.search(
+            rf"\blink[ \t]+do[ \t]+produto[ \t]*:\s*{URL_RE.pattern}",
+            text,
+            re.IGNORECASE,
+        )
+    )
+    first_line = re.split(r"[\n;]", text.strip(), maxsplit=1)[0]
+    is_ml_bulletin = bool(ML_COUPON_HEADING_RE.match(first_line)) or (
+        bool(ml_urls)
+        and not any(
+            is_supported_offer_url(url) for url in source_urls if url not in ml_urls
+        )
+        and (
+            (llm_res or {}).get("classification") == "coupon"
+            or bool(
+                re.search(
+                    r"\bOFF\s+em\s+produtos\s+selecionados\b", first_line, re.IGNORECASE
+                )
+            )
+        )
+    )
+    if is_ml_bulletin and not ml_product_urls and not has_product_label:
+        coupon_urls = [
+            url
+            for url in ml_urls
+            if url in ml_coupon_urls
+            or (
+                not is_ml_coupon_short_url(url)
+                and (valid_url(url, frozenset({"meli.la"})) or _is_ml_coupon_page(url))
+            )
+        ]
+        if coupon_urls or not source_urls:
+            return [
+                Offer(
+                    original_text=text.strip(),
+                    url=coupon_urls[0]
+                    if coupon_urls
+                    else "https://www.mercadolivre.com.br/cupons",
+                    title="Cupom Mercado Livre",
+                    price=None,
+                    card_price=None,
+                    installment_info=None,
+                    shipping_info=None,
+                    coupon=extract_coupon(text.replace(";", "\n")),
+                    meli_plus_only=is_meli_plus_only(text),
+                    platform=PLATFORM_MERCADO_LIVRE,
+                    all_urls=tuple(coupon_urls),
+                    llm_result={"classification": "coupon"},
+                    raw_text=raw_text.strip(),
+                    ml_coupon_only=True,
+                )
+            ]
+        return []
     cleaned_text = clean_source_advertising(
-        text, (llm_res or {}).get("source_advertising_spans", [])
+        text,
+        [] if ml_coupon_urls else (llm_res or {}).get("source_advertising_spans", []),
     )
     raw_urls = {
         clean_offer_url(url)
@@ -271,6 +350,8 @@ def _extract_offers(text: str, llm_res: dict | None) -> list[Offer]:
         clean_url = clean_offer_url(url)
         if not is_supported_offer_url(clean_url):
             continue
+        if is_ml_coupon_short_url(clean_url) and clean_url not in ml_coupon_urls:
+            continue
         if clean_url in seen_urls:
             continue
         seen_urls.add(clean_url)
@@ -316,7 +397,12 @@ def _extract_offers(text: str, llm_res: dict | None) -> list[Offer]:
         )
         return []
 
-    primary_url = pick_shopee_resgate_offer_url(text, found_urls) or found_urls[0]
+    primary_url = pick_shopee_resgate_offer_url(text, found_urls) or next(
+        (url for url in found_urls if url not in ml_coupon_urls), found_urls[0]
+    )
+    if primary_url in ml_coupon_urls:
+        return []
+
     _t, _p, _cp, _ins, _co, _prod = _offer_attrs(primary_url)
     return [
         Offer(
@@ -380,7 +466,10 @@ def pick_shopee_resgate_offer_url(text: str, found_urls: list[str]) -> str | Non
 
 def clean_offer_url(url: str) -> str:
     clean_url = url.rstrip(".,;:!?)\"]}'")
-    parsed = urlparse(clean_url)
+    try:
+        parsed = urlparse(clean_url)
+    except ValueError:
+        return clean_url
     if parsed.netloc.lower() == "meli.la":
         short_id_match = re.match(r"/([A-Za-z0-9]{7})", parsed.path)
         if short_id_match:
@@ -404,9 +493,51 @@ def url_match_key(url: str) -> str:
     return f"{host}{path}"
 
 
+def is_ml_sec_url(url: str, hosts: frozenset[str]) -> bool:
+    """Recognize a bare HTTPS /sec link on an explicitly approved host."""
+    if "\\" in url or not valid_url(url, hosts):
+        return False
+    parsed = urlparse(url)
+    return bool(
+        ML_SEC_PATH_RE.fullmatch(parsed.path)
+        and not (parsed.params or parsed.query or parsed.fragment)
+    )
+
+
+def is_ml_coupon_short_url(url: str) -> bool:
+    return is_ml_sec_url(url, ML_SHORT_HOSTS)
+
+
+def _is_ml_coupon_page(url: str) -> bool:
+    if not valid_url(url, ML_COUPON_PAGE_HOSTS):
+        return False
+    parsed = urlparse(url)
+    try:
+        return bool(
+            normalize_coupon_promotion_link(f"https://{parsed.netloc}{parsed.path}")
+        )
+    except ValueError:
+        return False
+
+
+def _ml_coupon_short_urls(text: str) -> set[str]:
+    if not ML_COUPON_HEADER_RE.search(text):
+        return set()
+    urls = (clean_offer_url(match[2]) for match in ML_COUPON_REDEEM_RE.finditer(text))
+    return {url for url in urls if is_ml_coupon_short_url(url)}
+
+
 def is_mercado_livre_url(url: str) -> bool:
-    parsed = urlparse(url if "://" in url else f"https://{url}")
-    return bool(parsed.netloc and ML_HOST_RE.search(parsed.netloc))
+    try:
+        parsed = urlparse(url if "://" in url else f"https://{url}")
+        return is_ml_coupon_short_url(url) or bool(
+            parsed.scheme in {"http", "https"}
+            and parsed.username is None
+            and ML_HOST_RE.search(parsed.netloc)
+            and not any(char.isspace() or char == "\\" for char in url)
+        )
+    except ValueError:
+        return False
 
 
 def is_amazon_url(url: str) -> bool:

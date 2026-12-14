@@ -868,16 +868,24 @@ https://meli.la/1k61SVq
             "Nossa lista de sugestões:\n"
             "https://meli.la/1uDk4iS\n\n"
             "Produtos mais vendidos (clique em mostrar mais):\n"
-            "https://meli.la/2k2Scmy"
+            "https://meli.la/2k2Scmy\n\n"
+            "Resgate aqui: https://meli.la/3m4Q6fy"
         )
         offers = extract_offers(text)
         self.assertEqual(len(offers), 1)
-        formatted = asyncio.run(
-            format_outgoing_offer(offers[0], "https://meli.la/aff123")
-        )
+        configured_link = "https://meli.la/aff1234"
+        formatted = asyncio.run(format_outgoing_offer(offers[0], configured_link))
         self.assertIn("40% OFF em Smart Home", formatted)
-        self.assertIn("https://meli.la/aff123", formatted)
-        self.assertIn("https://meli.la/2k2Scmy", formatted)
+        self.assertIn(f"Lista de sugestões: {configured_link}", formatted.splitlines())
+        self.assertEqual(formatted.count(configured_link), 1)
+        for source_link in ("1uDk4iS", "2k2Scmy", "3m4Q6fy"):
+            self.assertNotIn(f"https://meli.la/{source_link}", formatted)
+        for label in (
+            "Nossa lista de sugestões",
+            "Produtos mais vendidos",
+            "Resgate aqui",
+        ):
+            self.assertNotIn(label, formatted)
         self.assertNotIn("🎟️ Cupom:", formatted)
         self.assertNotIn("🤑", formatted)
 

@@ -16,7 +16,10 @@ from .magalu import MagaluClient
 from .config import load_settings
 from .browser_resolver import PlaywrightProductResolver
 from .mercado_livre import MercadoLivreClient, UnsupportedOfferError
+from .ml_coupon import strip_coupon_source_links
 from .parser import (
+    ML_COUPON_HEADER_RE,
+    ML_COUPON_REDEEM_RE,
     Offer,
     PLATFORM_ALIEXPRESS,
     PLATFORM_AMAZON,
@@ -32,6 +35,7 @@ from .parser import (
     extract_offers_async,
     extract_shipping_info,
     is_meli_plus_only,
+    is_ml_coupon_short_url,
     is_shopee_url,
     normalize_price_label,
     select_product_title,
@@ -54,7 +58,13 @@ AffiliateClient = (
 
 
 AMAZON_COUPON_HEADER_RE = re.compile(r"\bcup(?:om|ons)\s+amazon\b", re.IGNORECASE)
-ML_COUPON_HEADER_RE = re.compile(r"\bcup(?:om|ons)\s+mercado\s+livre\b", re.IGNORECASE)
+EMPTY_ML_COUPON_LINK_LABEL_RE = re.compile(
+    r"(^|;)[^\w;\r\n]*(?:(?:nossa[ \t]+)?lista[ \t]+de[ \t]+sugestões"
+    r"|produtos[ \t]+mais[ \t]+vendidos(?:[ \t]*\([^;\r\n]*\))?"
+    r"|resgate[ \t]+aqui|link(?:[ \t]+do[ \t]+cupom)?)"
+    r"[ \t]*:[ \t]*(?=;|\r?$)",
+    re.IGNORECASE | re.MULTILINE,
+)
 SHOPEE_COUPON_HEADER_RE = re.compile(r"\bcup(?:om|ons)\b.*\bshopee\b", re.IGNORECASE)
 ALIEXPRESS_COUPON_HEADER_RE = re.compile(
     r"\bcup(?:om|ons)\b.*\baliexpress\b", re.IGNORECASE
@@ -629,6 +639,11 @@ async def _build_url_replacements(
     for url in offer.all_urls:
         if url in replacements:
             continue
+        if is_ml_coupon_short_url(url):
+            logging.getLogger(__name__).warning(
+                "Omitting secondary Mercado Livre coupon URL"
+            )
+            continue
         platform = detect_platform(url)
         client = affiliate_client if platform == primary_platform else None
         if client is None and affiliate_client_for_platform and platform:
@@ -663,9 +678,20 @@ async def format_outgoing_offer(
     | None = None,
 ) -> str:
     """Keep a multi-link message intact and use the template for single links."""
+    if offer.ml_coupon_only:
+        # Keep coupon terms, but drop source links and their orphaned labels.
+        text = ML_COUPON_REDEEM_RE.sub(lambda match: match[1], offer.original_text)
+        text = strip_coupon_source_links(text)
+        text = EMPTY_ML_COUPON_LINK_LABEL_RE.sub("", text)
+        text = re.sub(r"(?i);[ \t]*-?[ \t]*anúncio[.!]?[ \t]*$", "", text.strip())
+        return _clean_formatted_text(
+            f"{text.strip()}\n\nLista de sugestões: {affiliate_url}"
+        )
     grouped = len(offer.all_urls) > 1
+    ml_coupon = any(is_ml_coupon_short_url(url) for url in (*offer.all_urls, offer.url))
     if (
         grouped
+        or ml_coupon
         or _is_coupon_redemption_tutorial(offer.original_text)
         or (is_shopee_url(offer.url) and "resgate" in offer.original_text.lower())
     ):
@@ -678,19 +704,34 @@ async def format_outgoing_offer(
         )
         new_text = clean_source_advertising(
             offer.original_text,
-            (offer.llm_result or {}).get("source_advertising_spans", []),
+            []
+            if ml_coupon
+            else (offer.llm_result or {}).get("source_advertising_spans", []),
         )
+        if ml_coupon:
+
+            def label_coupon_list(match: re.Match) -> str:
+                original_url = clean_offer_url(match[2])
+                if not is_ml_coupon_short_url(original_url):
+                    return match[0]
+                if original_url not in replacements:
+                    return ""
+                space = " " if match[1] else ""
+                return f"{match[1]}{space}Lista de sugestões: {match[2]}"
+
+            new_text = ML_COUPON_REDEEM_RE.sub(label_coupon_list, new_text)
 
         def replace_url(match: re.Match) -> str:
             raw = match.group()
             url = clean_offer_url(raw)
             if url not in replacements:
-                return "" if grouped else raw
+                return "" if grouped or ml_coupon else raw
             suffix = raw[len(raw.rstrip(".,;:!?)\"]}'")) :]
             return replacements[url] + suffix
 
+        new_text = URL_RE.sub(replace_url, new_text)
         return _clean_formatted_text(
-            _wrap_coupons_in_text(URL_RE.sub(replace_url, new_text))
+            new_text if ml_coupon else _wrap_coupons_in_text(new_text)
         )
 
     formatted_text = format_offer(offer, affiliate_url)
@@ -730,6 +771,7 @@ async def run() -> None:
         cookie_header=settings.ml_cookie_header,
         csrf_token=settings.ml_csrf_token,
         product_url_resolver=product_url_resolver,
+        coupon_promotion_link=settings.ml_coupon_promotion_link,
     )
     amazon = AmazonClient(
         tag=settings.amazon_affiliate_tag,
@@ -796,7 +838,9 @@ async def run() -> None:
                 prefer_source_image = is_ali or isinstance(
                     affiliate_client, (AmazonClient, MercadoLivreClient)
                 )
-                if isinstance(affiliate_client, MercadoLivreClient):
+                if offer.ml_coupon_only:
+                    affiliate = ml.create_coupon_link(offer)
+                elif isinstance(affiliate_client, MercadoLivreClient):
                     affiliate = await asyncio.to_thread(
                         affiliate_client.create_link,
                         offer.url,
@@ -815,7 +859,9 @@ async def run() -> None:
                     continue
                 processed_product_keys.add(affiliate.product_key)
 
-                if store.seen_affiliate_url(affiliate.short_url):
+                if not offer.ml_coupon_only and store.seen_affiliate_url(
+                    affiliate.short_url
+                ):
                     logging.info(
                         "Skipped already posted affiliate offer %s", affiliate.short_url
                     )

@@ -77,11 +77,12 @@ export const affiliateProviders: Provider[] = [
   {
     type: "mercado_livre",
     name: "Mercado Livre",
-    description: "Informe sua tag de afiliado, os cookies da sessão e o token CSRF do Mercado Livre.",
+    description: "Informe suas credenciais do Mercado Livre. Para publicar mensagens só de cupom, salve seu próprio link de promoção.",
     fields: [
       { key: "ml_affiliate_tag", label: "Tag de afiliado", required: true },
       { key: "ml_cookie_header", label: "Cookies da sessão", required: true },
       { key: "ml_csrf_token", label: "Token CSRF", required: true },
+      { key: "ml_coupon_promotion_link", label: "Link padrão para cupons (opcional)", placeholder: "https://mercadolivre.com/sec/…" },
     ],
   },
   {

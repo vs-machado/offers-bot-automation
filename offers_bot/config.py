@@ -44,6 +44,7 @@ class Settings:
     magalu_promoter_id: str = ""
     magalu_store_name: str = ""
     magalu_utm_campaign: str = "divulgacao_influencer"
+    ml_coupon_promotion_link: str = ""
 
     @property
     def target_chat(self) -> str:
@@ -80,6 +81,7 @@ def load_settings() -> Settings:
         ml_affiliate_tag=os.getenv("ML_AFFILIATE_TAG", "").strip(),
         ml_cookie_header=os.getenv("ML_COOKIE_HEADER", "").strip(),
         ml_csrf_token=os.getenv("ML_CSRF_TOKEN", "").strip(),
+        ml_coupon_promotion_link=os.getenv("ML_COUPON_PROMOTION_LINK", ""),
         shopee_app_id=os.getenv("SHOPEE_APP_ID", "").strip(),
         shopee_app_secret=os.getenv("SHOPEE_APP_SECRET", "").strip(),
         aliexpress_app_key=os.getenv("ALIEXPRESS_APP_KEY", "").strip(),
