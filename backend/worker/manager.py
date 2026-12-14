@@ -483,7 +483,8 @@ class UserBotInstance:
                         )
                         await store.mark(source_chat, message_id, offer.url)
                         continue
-                    if not offer.ml_coupon_only and not affiliate_client.ready():
+                    ml_coupon_only = getattr(offer, "ml_coupon_only", False)
+                    if not ml_coupon_only and not affiliate_client.ready():
                         await self._record_failure(
                             "affiliate_credentials_missing", "affiliate"
                         )
@@ -495,7 +496,7 @@ class UserBotInstance:
                         )
                         continue
 
-                    if offer.ml_coupon_only:
+                    if ml_coupon_only:
                         if not isinstance(affiliate_client, MercadoLivreClient):
                             raise UnsupportedOfferError(
                                 "Mercado Livre coupon client unavailable"
@@ -520,7 +521,7 @@ class UserBotInstance:
                     uses_delivery_dedup = isinstance(self._poster, QueuePoster)
                     if (
                         not uses_delivery_dedup
-                        and not offer.ml_coupon_only
+                        and not ml_coupon_only
                         and await store.seen_affiliate_url(affiliate.short_url)
                     ):
                         await store.mark(

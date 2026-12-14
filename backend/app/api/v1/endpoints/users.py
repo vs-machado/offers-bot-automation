@@ -3,7 +3,7 @@ import asyncio
 import httpx
 from backend.app.core.awin import valid_credentials
 from backend.app.core.magalu import MagaluClient
-from offers_bot.ml_coupon import (
+from backend.app.core.ml_coupon import (
     ML_COUPON_PROMOTION_LINK,
     normalize_coupon_promotion_link,
 )

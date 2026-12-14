@@ -18,6 +18,7 @@ from .browser_resolver import PlaywrightProductResolver
 from .mercado_livre import MercadoLivreClient, UnsupportedOfferError
 from .ml_coupon import strip_coupon_source_links
 from .parser import (
+    DISCOUNT_LINE_RE,
     ML_COUPON_HEADER_RE,
     ML_COUPON_REDEEM_RE,
     Offer,
@@ -27,6 +28,7 @@ from .parser import (
     PLATFORM_MAGALU,
     PLATFORM_MERCADO_LIVRE,
     PLATFORM_SHOPEE,
+    R_DISCOUNT_LINE_RE,
     URL_RE,
     clean_offer_url,
     detect_platform,
@@ -34,6 +36,7 @@ from .parser import (
     extract_coupon_codes,
     extract_offers_async,
     extract_shipping_info,
+    is_coupon_redemption_tutorial,
     is_meli_plus_only,
     is_ml_coupon_short_url,
     is_shopee_url,
@@ -134,31 +137,15 @@ def _normalize_coupon_detail(text: str) -> str:
     return _normalize_money_spacing(clean)
 
 
-DISCOUNT_LINE_RE = re.compile(r"\d+%\s*(?:OFF|desconto)", re.IGNORECASE)
-R_DISCOUNT_LINE_RE = re.compile(r"R\$\s*\d+(?:[\d.,]*)\s+OFF", re.IGNORECASE)
 DISCOUNT_AS_CODE_RE = re.compile(
     r"(?:\d+(?:[.,]\d+)?\s*%(?:\s*(?:off|(?:de\s+)?desconto))?"
     r"|R\$\s*[\d.,]+\s*(?:off|(?:de\s+)?desconto))",
     re.IGNORECASE,
 )
-REDEMPTION_TUTORIAL_RE = re.compile(
-    r"^[^\w\n]*(?:tutorial|passo a passo)\s+(?:para|de)\s+(?:o\s+)?resgate\b",
-    re.IGNORECASE | re.MULTILINE,
-)
 
 
 def _is_discount_as_code(value: str | None) -> bool:
     return bool(DISCOUNT_AS_CODE_RE.fullmatch((value or "").strip(" `*")))
-
-
-def _is_coupon_redemption_tutorial(text: str) -> bool:
-    """Recognize discount bulletins with source-provided redemption steps."""
-    heading = text.partition("\n")[0]
-    return bool(
-        re.search(r"\bcup(?:om|ons)\b", heading, re.IGNORECASE)
-        and (DISCOUNT_LINE_RE.search(heading) or R_DISCOUNT_LINE_RE.search(heading))
-        and REDEMPTION_TUTORIAL_RE.search(text)
-    )
 
 
 def _is_generic_coupon_bulletin(offer: Offer, text: str) -> bool:
@@ -678,7 +665,7 @@ async def format_outgoing_offer(
     | None = None,
 ) -> str:
     """Keep a multi-link message intact and use the template for single links."""
-    if offer.ml_coupon_only:
+    if getattr(offer, "ml_coupon_only", False):
         # Keep coupon terms, but drop source links and their orphaned labels.
         text = ML_COUPON_REDEEM_RE.sub(lambda match: match[1], offer.original_text)
         text = strip_coupon_source_links(text)
@@ -692,7 +679,7 @@ async def format_outgoing_offer(
     if (
         grouped
         or ml_coupon
-        or _is_coupon_redemption_tutorial(offer.original_text)
+        or is_coupon_redemption_tutorial(offer.original_text)
         or (is_shopee_url(offer.url) and "resgate" in offer.original_text.lower())
     ):
         replacements = await _build_url_replacements(
