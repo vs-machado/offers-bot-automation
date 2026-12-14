@@ -1,14 +1,34 @@
 from __future__ import annotations
 
 import logging
-from urllib.parse import urlparse
+import re
+from hashlib import sha256
+from urllib.parse import parse_qsl, urljoin, urlparse
 
 import httpx
 
 from .models import AffiliateLink, ProductUrlResolver
-from .parser import extract_ml_ids
+from .magalu import valid_url
+from .ml_coupon import (
+    ML_COUPON_PAGE_HOSTS,
+    ML_SHORT_HOSTS,
+    ML_SOCIAL_LIST_PATH_RE,
+    normalize_coupon_promotion_link,
+    strip_coupon_source_links,
+)
+from .parser import (
+    Offer,
+    extract_ml_ids,
+    is_mercado_livre_url,
+    is_ml_coupon_short_url,
+    is_ml_sec_url,
+)
 
 LOGGER = logging.getLogger(__name__)
+_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
+)
 
 
 class UnsupportedOfferError(RuntimeError):
@@ -23,8 +43,16 @@ class MercadoLivreClient:
         csrf_token: str,
         product_url_resolver: ProductUrlResolver | None = None,
         client: httpx.Client | None = None,
+        *,
+        coupon_promotion_link: object = "",
     ) -> None:
         self._tag = tag
+        try:
+            self._coupon_promotion_link = normalize_coupon_promotion_link(
+                coupon_promotion_link
+            )
+        except ValueError:
+            self._coupon_promotion_link = ""
         self._cookie_header = cookie_header
         self._csrf_token = csrf_token
         self._product_url_resolver = product_url_resolver
@@ -37,24 +65,43 @@ class MercadoLivreClient:
                 "content-type": "application/json",
                 "origin": "https://www.mercadolivre.com.br",
                 "referer": "https://www.mercadolivre.com.br/afiliados/hub",
-                "user-agent": (
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
-                ),
+                "user-agent": _USER_AGENT,
             },
         )
 
     def ready(self) -> bool:
         return bool(self._tag and self._cookie_header and self._csrf_token)
 
+    def create_coupon_link(self, offer: Offer) -> AffiliateLink:
+        """Use only the saved promotion link; never fetch a coupon's source URLs."""
+        if not self._coupon_promotion_link:
+            raise UnsupportedOfferError(
+                "Mercado Livre coupon promotion link is not configured"
+            )
+        terms = " ".join(
+            strip_coupon_source_links(offer.original_text).casefold().split()
+        )
+        digest = sha256(terms.encode()).hexdigest()
+        return AffiliateLink(
+            short_url=self._coupon_promotion_link,
+            long_url=None,
+            origin_url=self._coupon_promotion_link,
+            raw_text=None,
+            product_key=f"ml-coupon:{digest}",
+        )
+
     def create_link(self, url: str, *, resolve_image: bool = True) -> AffiliateLink:
-        """Generate a link; skipping image lookup preserves product URL resolution."""
+        """Generate product affiliate links or canonicalize verified coupon lists."""
         if not self.ready():
             raise RuntimeError(
                 "Mercado Livre credentials missing: ML_AFFILIATE_TAG, ML_COOKIE_HEADER, ML_CSRF_TOKEN"
             )
 
         normalized_url = self._normalize_url(url)
+        if is_ml_coupon_short_url(normalized_url):
+            return self._resolve_coupon_list(normalized_url)
+        if not is_mercado_livre_url(normalized_url):
+            raise UnsupportedOfferError("Unsupported Mercado Livre URL")
         resolved_url = self._resolve_url(normalized_url)
         image_page_url = resolved_url
         resolved_url = (
@@ -77,6 +124,66 @@ class MercadoLivreClient:
             raw_text=link.raw_text,
             product_key=link.product_key,
             image_url=image_url,
+        )
+
+    def _resolve_coupon_list(self, url: str) -> AffiliateLink:
+        """Expand an approved short link without credentials or product conversion."""
+        for _ in range(5):
+            if not is_ml_sec_url(url, ML_SHORT_HOSTS | ML_COUPON_PAGE_HOSTS):
+                break
+            # Do not inherit cookies, auth, or redirect settings from the API client.
+            request = httpx.Request(
+                "GET",
+                url,
+                headers={"accept-language": "pt-BR", "user-agent": _USER_AGENT},
+                extensions={"timeout": httpx.Timeout(5).as_dict()},
+            )
+            response = self._client.send(
+                request, auth=None, follow_redirects=False, stream=True
+            )
+            try:
+                location = response.headers.get("location")
+                if not response.is_redirect or not location:
+                    response.raise_for_status()
+                    break
+                try:
+                    url = urljoin(url, location)
+                except ValueError:
+                    break
+            finally:
+                response.close()
+
+            if not valid_url(url, ML_COUPON_PAGE_HOSTS) or "\\" in url:
+                continue
+            parsed = urlparse(url)
+            match = ML_SOCIAL_LIST_PATH_RE.fullmatch(parsed.path)
+            if not match:
+                continue
+            # Strip only observed attribution/app hints. An unknown parameter
+            # could change which page the user sees; don't guess its semantics.
+            if (
+                parsed.params
+                or parsed.fragment
+                or any(
+                    not (
+                        (key == "matt_tool" and re.fullmatch(r"[0-9]+", value))
+                        or (key == "forceInApp" and value in {"true", "false"})
+                    )
+                    for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+                )
+            ):
+                break
+            canonical_url = f"https://www.mercadolivre.com.br{parsed.path.rstrip('/')}"
+            return AffiliateLink(
+                short_url=canonical_url,
+                long_url=None,
+                origin_url=canonical_url,
+                raw_text=None,
+                product_key=f"ml-list:{match[1].lower()}",
+            )
+
+        raise UnsupportedOfferError(
+            "Mercado Livre short URL did not lead to a supported list"
         )
 
     def _create_link_from_product_url(self, resolved_url: str) -> AffiliateLink:

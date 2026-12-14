@@ -3,6 +3,10 @@ import asyncio
 import httpx
 from backend.app.core.awin import valid_credentials
 from backend.app.core.magalu import MagaluClient
+from offers_bot.ml_coupon import (
+    ML_COUPON_PROMOTION_LINK,
+    normalize_coupon_promotion_link,
+)
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from backend.app.core.nvidia_models import DEFAULT_MODELS, MODELS, validate_models
@@ -377,6 +381,21 @@ def _validate_config(
             values["awin_publisher_id"], values["awin_access_token"]
         ):
             raise HTTPException(status_code=400, detail=MESSAGES["invalid_format"])
+    if (
+        config_data.config_type == "mercado_livre"
+        and ML_COUPON_PROMOTION_LINK in config_data.config_data
+    ):
+        try:
+            config_data.config_data[ML_COUPON_PROMOTION_LINK] = (
+                normalize_coupon_promotion_link(
+                    config_data.config_data[ML_COUPON_PROMOTION_LINK]
+                )
+            )
+        except ValueError:
+            raise HTTPException(
+                400,
+                "Informe um link HTTPS de promoção do Mercado Livre sem parâmetros, ou deixe o campo vazio.",
+            ) from None
     if config_data.config_type == "amazon":
         reason = amazon_tag_reason(config_data.config_data.get("amazon_affiliate_tag"))
         if reason != "locally_valid":
@@ -626,6 +645,9 @@ async def update_config(
         else None
     )
     config_data.config_data = _restore_secrets(config_data.config_data, stored)
+    if config_data.config_type == "mercado_livre" and isinstance(stored, dict):
+        for key in stored:
+            config_data.config_data.setdefault(key, stored[key])
     # Older clients update the selection alone; only an explicit list replaces the filters.
     if config_data.config_type == "source_chats" and isinstance(stored, dict):
         for key in SOURCE_TERM_KEYS:

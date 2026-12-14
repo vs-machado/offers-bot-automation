@@ -47,6 +47,7 @@ from offers_bot.magalu import MagaluClient
 from offers_bot.browser_resolver import PlaywrightProductResolver
 from offers_bot.main import format_outgoing_offer
 from offers_bot.mercado_livre import MercadoLivreClient, UnsupportedOfferError
+from offers_bot.ml_coupon import ML_COUPON_PROMOTION_LINK
 from backend.app.core.nvidia_models import CONFIG_TYPE, DEFAULT_MODELS, validate_models
 from offers_bot.parser import (
     PLATFORM_ALIEXPRESS,
@@ -200,6 +201,7 @@ class UserBotInstance:
             cookie_header=ml_cookie,
             csrf_token=str(configs.get("ml_csrf_token", "")),
             product_url_resolver=product_url_resolver,
+            coupon_promotion_link=configs.get(ML_COUPON_PROMOTION_LINK, ""),
         )
         self._amazon = AmazonClient(
             tag=str(configs.get("amazon_affiliate_tag", "")),
@@ -481,7 +483,7 @@ class UserBotInstance:
                         )
                         await store.mark(source_chat, message_id, offer.url)
                         continue
-                    if not affiliate_client.ready():
+                    if not offer.ml_coupon_only and not affiliate_client.ready():
                         await self._record_failure(
                             "affiliate_credentials_missing", "affiliate"
                         )
@@ -493,7 +495,13 @@ class UserBotInstance:
                         )
                         continue
 
-                    if isinstance(affiliate_client, MercadoLivreClient):
+                    if offer.ml_coupon_only:
+                        if not isinstance(affiliate_client, MercadoLivreClient):
+                            raise UnsupportedOfferError(
+                                "Mercado Livre coupon client unavailable"
+                            )
+                        affiliate = affiliate_client.create_coupon_link(offer)
+                    elif isinstance(affiliate_client, MercadoLivreClient):
                         affiliate = await asyncio.to_thread(
                             affiliate_client.create_link,
                             offer.url,
@@ -510,8 +518,10 @@ class UserBotInstance:
                     from backend.worker.posting_queue import QueuePoster
 
                     uses_delivery_dedup = isinstance(self._poster, QueuePoster)
-                    if not uses_delivery_dedup and await store.seen_affiliate_url(
-                        affiliate.short_url
+                    if (
+                        not uses_delivery_dedup
+                        and not offer.ml_coupon_only
+                        and await store.seen_affiliate_url(affiliate.short_url)
                     ):
                         await store.mark(
                             source_chat,
@@ -756,9 +766,13 @@ class UserBotInstance:
                         if key not in (CONFIG_TYPE, SHOPEE_SOURCE_CONFIG)
                         and key not in SOURCE_TERM_KEYS
                         and (key != "source_chats" or row.config_type == "source_chats")
+                        and (
+                            key != ML_COUPON_PROMOTION_LINK
+                            or row.config_type == "mercado_livre"
+                        )
                     }
                 )
-            else:
+            elif row.config_type != ML_COUPON_PROMOTION_LINK:
                 configs[row.config_type] = data
         return configs
 
