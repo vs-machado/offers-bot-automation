@@ -1,11 +1,12 @@
 """Authenticated WhatsApp connection endpoints; no client-supplied session names."""
 
+import base64
 from datetime import datetime, timezone
 from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
@@ -25,12 +26,22 @@ from backend.app.models.whatsapp_policy import (
     WhatsAppDeliveryPolicy,
     WhatsAppDeliveryState,
 )
+from backend.app.models.whatsapp_status import (
+    WhatsAppStatusCandidate,
+    WhatsAppStatusFeed,
+)
+from backend.app.schemas.whatsapp_status import STATUS_CHAT, StatusSettings
 from backend.app.schemas.whatsapp_policy import (
     WhatsAppPolicy,
     promotion_ttl,
     new_connection_policy,
 )
 from backend.app.core.delivery_errors import REASONS
+from backend.worker.manual_whatsapp_status import (
+    StatusPublicationError,
+    preview_status,
+    publish_manual_status,
+)
 from backend.worker.poster import BotPosterError
 
 router = APIRouter(prefix="/users/me/whatsapp", tags=["WhatsApp"])
@@ -45,6 +56,11 @@ class RepairConfirmation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     step: Literal["prepare", "reset"]
     confirmed: StrictBool
+
+
+class StatusConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 async def get_connection(
@@ -264,6 +280,180 @@ async def lock_connection_lifecycle(db: AsyncSession, user_id: int) -> None:
     await db.execute(select(User.id).where(User.id == user_id).with_for_update())
 
 
+async def _status_feed(db: AsyncSession, user_id: int):
+    return (
+        await db.execute(
+            select(WhatsAppStatusFeed).where(WhatsAppStatusFeed.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+
+
+@router.get("/status-feed")
+async def get_status_feed(
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Read the owner's feed settings and last attempted publication only."""
+    from backend.app.models.worker import PromotionDelivery
+
+    response.headers["Cache-Control"] = "no-store"
+    feed = await _status_feed(db, user.id)
+    latest = (
+        await db.execute(
+            select(
+                PromotionDelivery.status,
+                PromotionDelivery.reason,
+                PromotionDelivery.expires_at,
+            )
+            .where(
+                PromotionDelivery.user_id == user.id,
+                PromotionDelivery.chat_id == STATUS_CHAT,
+            )
+            .order_by(PromotionDelivery.created_at.desc())
+            .limit(1)
+        )
+    ).first()
+    last_result = None
+    if latest:
+        state, reason, expiry = latest
+        if (
+            expiry if expiry.tzinfo else expiry.replace(tzinfo=timezone.utc)
+        ) <= datetime.now(timezone.utc):
+            state = {"sending": "uncertain", "retrying": "expired"}.get(state, state)
+        last_result = {"status": state, "reason": REASONS.get(reason)}
+    pause = None
+    if feed and feed.connection_id is not None:
+        connection = await owned_connection(db, user.id, feed.connection_id)
+        model, owner = (
+            (WhatsAppDeliveryState, WhatsAppDeliveryState.user_id == user.id)
+            if connection.is_default
+            else (
+                WhatsAppConnectionState,
+                WhatsAppConnectionState.connection_id == connection.id,
+            )
+        )
+        paused = (
+            await db.execute(
+                select(model.paused_until, model.pause_reason)
+                .where(
+                    owner,
+                    model.chat_id.in_(("", STATUS_CHAT)),
+                    model.paused_until > datetime.now(timezone.utc),
+                )
+                .order_by(model.paused_until.desc())
+                .limit(1)
+            )
+        ).first()
+        if paused:
+            pause = {"until": paused[0], "reason": REASONS.get(paused[1])}
+    return {
+        "settings": StatusSettings(
+            **feed.settings, enabled=feed.enabled, connection_id=feed.connection_id
+        )
+        if feed
+        else StatusSettings(),
+        "last_result": last_result,
+        "pause": pause,
+    }
+
+
+@router.put("/status-feed", response_model=StatusSettings)
+async def save_status_feed(
+    body: StatusSettings,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Save explicit opt-in on an owned account and invalidate unsent candidates on edits."""
+    await lock_connection_lifecycle(db, user.id)
+    connection = (
+        await owned_connection(db, user.id, body.connection_id)
+        if body.connection_id
+        else None
+    )
+    if body.enabled and not await call(
+        client_for(user.id, connection).status_images_available()
+    ):
+        raise HTTPException(
+            409, "Status exige uma conta conectada ao WAHA NOWEB compatível."
+        )
+    feed = await _status_feed(db, user.id)
+    values = body.model_dump(exclude={"connection_id", "enabled"})
+    if not feed:
+        db.add(
+            WhatsAppStatusFeed(
+                user_id=user.id,
+                connection_id=body.connection_id,
+                enabled=body.enabled,
+                settings=values,
+            )
+        )
+    elif (feed.connection_id, feed.enabled, feed.settings) != (
+        body.connection_id,
+        body.enabled,
+        values,
+    ):
+        feed.connection_id, feed.enabled, feed.settings = (
+            body.connection_id,
+            body.enabled,
+            values,
+        )
+        await db.execute(
+            delete(WhatsAppStatusCandidate).where(
+                WhatsAppStatusCandidate.user_id == user.id
+            )
+        )
+    await db.commit()
+    return body
+
+
+@router.get("/status-publications/{delivery_id}/preview")
+async def get_status_preview(
+    delivery_id: str,
+    response: Response,
+    user: User = Depends(get_current_user),
+):
+    """Return a private preview for a fresh offer from the owner's dashboard history."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        preview = await preview_status(user.id, delivery_id)
+    except StatusPublicationError as exc:
+        raise HTTPException(exc.status_code, str(exc)) from exc
+    return {
+        "image": base64.b64encode(preview.card).decode("ascii"),
+        "fingerprint": preview.fingerprint(user.id, delivery_id),
+        "account": preview.account,
+        "audience_count": len(preview.feed.contacts),
+    }
+
+
+@router.post("/status-publications/{delivery_id}")
+async def post_status_publication(
+    delivery_id: str,
+    body: StatusConfirmation,
+    user: User = Depends(get_current_user),
+):
+    """Attempt the confirmed preview once; report its recorded delivery outcome."""
+    try:
+        return await publish_manual_status(user.id, delivery_id, body.fingerprint)
+    except StatusPublicationError as exc:
+        raise HTTPException(exc.status_code, str(exc)) from exc
+
+
+async def disable_status_feed(db: AsyncSession, user_id: int, connection) -> None:
+    """Disable only the affected feed and discard its candidates under the lifecycle lock."""
+    if connection is None:
+        return
+    feed = await _status_feed(db, user_id)
+    if feed and feed.connection_id == connection.id:
+        feed.enabled = False
+        await db.execute(
+            delete(WhatsAppStatusCandidate).where(
+                WhatsAppStatusCandidate.user_id == user_id
+            )
+        )
+
+
 def connection_destinations(user_id, connection):
     """Match only this connection's WhatsApp routing, including legacy primary rows."""
     if connection is None:
@@ -296,6 +486,7 @@ async def re_pair(
     destinations = connection_destinations(user.id, connection)
     if body.step == "prepare":
         stopped = await call(client.prepare_repair())
+        await disable_status_feed(db, user.id, connection)
         await db.execute(
             update(DestinationChannel).where(*destinations).values(enabled=False)
         )
@@ -308,7 +499,10 @@ async def re_pair(
             .limit(1)
         )
     ).scalar_one_or_none()
-    if enabled is not None:
+    feed = await _status_feed(db, user.id) if connection is not None else None
+    if enabled is not None or (
+        feed and feed.enabled and feed.connection_id == connection.id
+    ):
         raise HTTPException(409, "Prepare o novo QR para pausar os envios primeiro.")
     return await call(client.repair())
 
@@ -340,6 +534,7 @@ async def disconnect(
 ):
     """Unlink account and disable its destinations so queued sends are cancelled."""
     await lock_connection_lifecycle(db, user.id)
+    await disable_status_feed(db, user.id, connection)
     await db.execute(
         update(DestinationChannel)
         .where(*connection_destinations(user.id, connection))
@@ -347,7 +542,12 @@ async def disconnect(
     )
     await db.commit()
     await lock_connection_lifecycle(db, user.id)
-    await call(client_for(user.id, connection).disconnect())
+    try:
+        await call(client_for(user.id, connection).disconnect())
+    finally:
+        # Close the gap between publishing the first disable and acquiring the lock again.
+        await disable_status_feed(db, user.id, connection)
+        await db.commit()
 
 
 @router.get("/channels")

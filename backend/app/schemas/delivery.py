@@ -28,6 +28,7 @@ class DeliveryRead(BaseModel):
     updated_at: datetime
     enqueue_ms: int | None = None
     has_message: bool = False
+    manual: bool = False
 
 
 class DeliveryHistory(BaseModel):

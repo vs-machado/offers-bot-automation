@@ -10,5 +10,6 @@ def load_models() -> None:
         "whatsapp_policy",
         "whatsapp_connection",
         "whatsapp_website",
+        "whatsapp_status",
     ):
         import_module(f"{__name__}.{module_name}")

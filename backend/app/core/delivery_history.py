@@ -7,6 +7,7 @@ from sqlalchemy.orm import defer
 from backend.app.core.delivery_errors import REASONS
 from backend.app.models.user import DestinationChannel
 from backend.app.models.worker import PromotionDelivery as Delivery
+from backend.app.schemas.whatsapp_status import STATUS_CHAT
 
 
 async def get_delivery_history(
@@ -194,8 +195,11 @@ async def get_delivery_history(
                 "affiliate_url": delivery.affiliate_url,
                 "platform": delivery.platform,
                 "category": delivery.category,
+                "manual": delivery.manual,
                 "chat_id": delivery.chat_id,
-                "destination_title": title,
+                "destination_title": "Status do WhatsApp"
+                if delivery.chat_id == STATUS_CHAT
+                else title,
                 "status": current_status,
                 "reason": reason,
                 "reason_message": reason_message,

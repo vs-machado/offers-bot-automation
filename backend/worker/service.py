@@ -18,6 +18,7 @@ from backend.worker.shopee_source import prune_observations
 from backend.worker.storefront_media import prune_thumbnails
 from backend.worker.telegram_reader import TelegramSourceReader
 from backend.worker.website_rotation import website_monitor_loop
+from backend.worker.whatsapp_status import whatsapp_status_loop
 from backend.worker.x_offers import x_offers_loop
 from offers_bot.message_context import source_timestamp, promotion_context
 
@@ -48,6 +49,7 @@ class WorkerService:
         cleanup_task = asyncio.create_task(self._retention_loop())
         website_task = asyncio.create_task(website_monitor_loop())
         x_task = asyncio.create_task(x_offers_loop())
+        status_task = asyncio.create_task(whatsapp_status_loop())
         shopee_task = asyncio.create_task(self._shopee_loop())
         try:
             await reader.listen(self._receive_message)
@@ -56,12 +58,14 @@ class WorkerService:
             cleanup_task.cancel()
             website_task.cancel()
             x_task.cancel()
+            status_task.cancel()
             shopee_task.cancel()
             await asyncio.gather(
                 sync_task,
                 cleanup_task,
                 website_task,
                 x_task,
+                status_task,
                 shopee_task,
                 return_exceptions=True,
             )

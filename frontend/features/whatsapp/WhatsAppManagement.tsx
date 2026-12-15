@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
 import { WhatsAppConnection } from "@/features/whatsapp/WhatsAppConnection";
 import { WhatsAppDeliveryControls } from "@/features/whatsapp/WhatsAppDeliveryControls";
+import { WhatsAppStatusFeed } from "@/features/whatsapp/WhatsAppStatusFeed";
 import { WhatsAppWebsite } from "@/features/whatsapp/WhatsAppWebsite";
 import { WhatsAppChatCard } from "@/features/whatsapp/components/WhatsAppChatCard";
 import { WhatsAppGroupForm } from "@/features/whatsapp/components/WhatsAppGroupForm";
@@ -99,5 +100,6 @@ function ConnectionManagement({ connectionId, name, connections }: { connectionI
       </div>}
     </section>
     <WhatsAppDeliveryControls connectionId={connectionId} />
+    <WhatsAppStatusFeed key={connectionStatus} connections={connections} />
   </>;
 }
