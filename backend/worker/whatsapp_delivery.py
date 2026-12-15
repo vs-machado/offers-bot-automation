@@ -344,12 +344,12 @@ def reserve_delivery(
             )
             return "stop", 0
         if manual:
-            active_status = conn.execute(
-                """SELECT id FROM promotion_deliveries WHERE user_id=%s AND chat_id='status@broadcast'
-                AND status IN ('sending','uncertain') AND updated_at>%s AND connection_id=%s LIMIT 1""",
+            active_status_at = conn.execute(
+                """SELECT max(updated_at) FROM promotion_deliveries WHERE user_id=%s AND chat_id='status@broadcast'
+                AND status IN ('sending','uncertain') AND updated_at>%s AND connection_id=%s""",
                 (user_id, now - timedelta(seconds=60), connection_id),
-            ).fetchone()
-            if active_status:
+            ).fetchone()[0]
+            if active_status_at is not None:
                 return "wait", 5
             # Explicit owner action: skip quotas, spacing, burst and posting window.
             minimum = policy.account_interval_seconds

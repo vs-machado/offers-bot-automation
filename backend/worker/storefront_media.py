@@ -8,7 +8,7 @@ import os
 
 from PIL import Image, ImageOps
 
-from offers_bot.postgres_store import connect
+from backend.app.core.db.sync import connect
 
 LOGGER = logging.getLogger(__name__)
 MAX_INPUT = 8 * 1024 * 1024
