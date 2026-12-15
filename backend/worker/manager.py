@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.models.user import DestinationChannel, UserConfig
+from backend.app.models.whatsapp_status import WhatsAppStatusFeed
 from backend.app.core.credentials import decrypt_config
 from backend.app.core.offer_categories import accepts_category, offer_category
 from backend.app.core.gaming_policy import is_gaming_offer
@@ -90,6 +91,7 @@ class UserBotInstance:
         self._source_allowlists: dict[str, tuple[str, ...]] = {}
         self._destination_chat_ids: tuple[str, ...] = ()
         self._destination_categories: dict[str, list[str] | None] = {}
+        self._status_enabled = False
         self._ml: MercadoLivreClient | None = None
         self._amazon: AmazonClient | None = None
         self._shopee: ShopeeClient | None = None
@@ -116,6 +118,7 @@ class UserBotInstance:
             and (
                 self._shopee_source.debug_mode
                 or self._matching_destination_ids("other")
+                or self._status_enabled
             )
         )
 
@@ -124,7 +127,7 @@ class UserBotInstance:
         """Return whether user has sources, destinations, and ready affiliate client."""
         return bool(
             (self._source_chats or self.shopee_source_active)
-            and self._destination_chat_ids
+            and (self._destination_chat_ids or self._status_enabled)
             and any(
                 client and client.ready()
                 for client in (
@@ -143,6 +146,18 @@ class UserBotInstance:
     ) -> None:
         """Reload persisted routing and provider clients when configuration changes."""
         configs = await self._load_configs(db)
+        from backend.worker.posting_queue import QueuePoster
+
+        if isinstance(self._poster, QueuePoster):
+            self._status_enabled = bool(
+                (
+                    await db.execute(
+                        select(WhatsAppStatusFeed.enabled).where(
+                            WhatsAppStatusFeed.user_id == self.user_id
+                        )
+                    )
+                ).scalar_one_or_none()
+            )
         try:
             self._nvidia_models = validate_models(configs.get(CONFIG_TYPE))
         except ValueError:
@@ -468,7 +483,8 @@ class UserBotInstance:
                         ),
                         "category_disabled",
                     )
-                    if not matching:
+                    status_candidate = self._status_enabled and category != "coupon"
+                    if not matching and not status_candidate:
                         continue
                     affiliate_client = self._affiliate_client_for_platform(
                         offer.platform
@@ -562,6 +578,24 @@ class UserBotInstance:
                         affiliate_client_for_platform=self._affiliate_client_for_platform,
                     )
                     failure_stage = "posting"
+                    if status_candidate:
+                        from backend.worker.whatsapp_status import capture_candidate
+
+                        try:
+                            await asyncio.to_thread(
+                                capture_candidate,
+                                self.user_id,
+                                promotion_context.get(),
+                                formatted_text,
+                                source_timestamp.get(),
+                                source_image_url,
+                                affiliate.image_url,
+                            )
+                        except Exception:
+                            LOGGER.exception(
+                                "Could not capture Status candidate for user %s",
+                                self.user_id,
+                            )
                     await self._send_offer_with_image(
                         formatted_text,
                         affiliate.image_url,

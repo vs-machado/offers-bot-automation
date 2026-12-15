@@ -16,9 +16,10 @@ export async function Dashboard() {
   const session = await getSession();
   if (!session) redirect("/");
 
-  const [destinations, configs] = await Promise.all([
+  const [destinations, configs, deliveryHistory] = await Promise.all([
     getDestinations(session.sessionToken),
     getUserConfigs(session.sessionToken),
+    getDeliveryHistory(session.sessionToken),
   ]);
   const enabledDestinations = destinations.filter(
     (destination) => destination.enabled,
@@ -62,19 +63,17 @@ export async function Dashboard() {
   ];
   const completedCount = setupSteps.filter((step) => step.complete).length;
   const isConfigured = completedCount === setupSteps.length;
-  const deliveryHistory = isConfigured
-    ? await getDeliveryHistory(session.sessionToken)
-    : null;
+  const showHistory = isConfigured || Boolean(deliveryHistory?.items.length);
 
   return (
     <>
-      <div className={`mb-4 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 ${isConfigured ? "hidden lg:flex" : "flex"}`}>
+      <div className={`mb-4 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 ${showHistory ? "hidden lg:flex" : "flex"}`}>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
-            {isConfigured ? "Visão geral" : "Configure sua automação"}
+            {showHistory ? "Visão geral" : "Configure sua automação"}
           </h1>
           <p className="mt-1 max-w-prose text-[13px]/relaxed text-secondary-foreground">
-            {isConfigured
+            {showHistory
               ? "Suas ofertas, destinos e publicações em um só lugar."
               : "Três passos para começar a publicar ofertas com seus links de afiliado."}
           </p>
@@ -99,7 +98,7 @@ export async function Dashboard() {
         ) : null}
       </div>
       <IntegrationAlerts />
-      {isConfigured ? (
+      {showHistory ? (
         <PublicationHistory
           initialData={deliveryHistory}
           destinations={destinations}

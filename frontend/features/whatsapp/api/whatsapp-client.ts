@@ -1,6 +1,7 @@
 import { getApiErrorMessage } from "@/lib/api-error-message";
 import type { ManagedWhatsAppChat, WhatsAppGroupCreate, WhatsAppGroupDraft, WhatsAppGroupResult, WhatsAppChat, WhatsAppStatus, WhatsAppPolicy, WhatsAppPolicyData, WhatsAppConnectionSummary } from "@/features/whatsapp/types";
 import type { DestinationSummary, OfferCategory } from "@/shared/contracts/user-config";
+import type { WhatsAppStatusFeedData, WhatsAppStatusFeedSettings } from "@/features/whatsapp/types";
 
 async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(`/api/backend/users/me/whatsapp${path}`, { method, cache: "no-store", ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
@@ -24,6 +25,8 @@ export const getWhatsAppChannels = (id?: number) => request<WhatsAppChat[]>(scop
 export const getWhatsAppPolicy = (id?: number) => request<WhatsAppPolicyData>(scoped("/policy", id));
 export const saveWhatsAppPolicy = (settings: WhatsAppPolicy, id?: number) => request<WhatsAppPolicy>(scoped("/policy", id), "PUT", settings);
 export const resumeWhatsAppDeliveries = (id?: number) => request<void>(scoped("/policy/resume", id), "POST");
+export const getWhatsAppStatusFeed = () => request<WhatsAppStatusFeedData>("/status-feed");
+export const saveWhatsAppStatusFeed = (settings: WhatsAppStatusFeedSettings) => request<WhatsAppStatusFeedSettings>("/status-feed", "PUT", settings);
 
 const chatPath = (chat: Pick<ManagedWhatsAppChat, "id" | "chat_type">) =>
   `/manage/${chat.chat_type === "group" ? "groups" : "channels"}/${encodeURIComponent(chat.id)}`;

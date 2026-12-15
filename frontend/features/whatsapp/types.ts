@@ -71,3 +71,17 @@ export type WhatsAppPolicyData = {
   effective_ttl_seconds: number;
   pauses: { chat_id: string | null; paused_until: string; reason_message: string }[];
 };
+export type WhatsAppStatusFeedSettings = {
+  connection_id: number | null;
+  enabled: boolean;
+  daily_limit: number;
+  categories: import("@/shared/contracts/user-config").OfferCategory[] | null;
+  coupon_only: boolean;
+  contacts: string[];
+};
+
+export type WhatsAppStatusFeedData = {
+  settings: WhatsAppStatusFeedSettings;
+  last_result: { status: string; reason: string | null } | null;
+  pause: { until: string; reason: string | null } | null;
+};

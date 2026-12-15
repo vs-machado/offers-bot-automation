@@ -397,6 +397,61 @@ To include concurrency tests, set `WAHA_POLICY_TEST_DATABASE_URL` to a disposabl
 PostgreSQL test database, never production. Each test creates and removes its own
 schema. Pull request CI provides this database automatically.
 
+## Automatic offer Status
+
+Under **Destinations → WhatsApp → Status automático**, each user can opt in
+to one owned account, a maximum of 2–10 offers per day, product categories, and
+optionally only offers with a coupon. The default is off (with a limit of 2).
+Enter only numbers that consented to the offer feed, with country and area
+codes. WAHA receives an explicit audience, never the default contact list.
+Disconnecting or preparing a new QR turns off the selected feed; reconnecting
+does not enable it. Changes discard pending candidates.
+
+The worker uses the account's posting window and IANA timezone. It spaces new
+attempts by at least the window length divided by the daily limit, enforces the
+local calendar-day cap, and shares account pacing, quotas, pauses, and the
+in-flight send lock with groups and channels. The limit is a maximum, not a
+target or guarantee against bans. No catch-up if fresh offers are unavailable.
+The feed can run without a group or channel. It keeps only the five newest
+distinct pending product/price combinations, up to the original offer expiry
+(never more than 600 seconds). It requires an affiliate link, price, and either
+source media or a supported retailer CDN image. The renderer decodes bounded images;
+arbitrary remote hosts and redirects are not fetched. Cards are 1080×1920 JPEGs
+with product photo, price, and coupon only when present. The caption discloses
+and preserves the affiliate URL, including parameters.
+
+An attempt is durably reserved before the HTTP write. The worker retries only
+connection setup failures and explicit HTTP 429s, up to two retries within
+the original deadline, accounting for backoff and `Retry-After`. Ambiguous
+outcomes, including interrupted workers, are never automatically replayed.
+Status attempts appear in the dashboard publication history and the Status
+settings show the last result and current applicable pause.
+
+Read-only inspection of the installed image found WAHA `2026.11.1 CORE` running
+NOWEB. Its installed controller and engine implement
+`POST /api/{session}/status/image` with `file.data` (JPEG base64), `caption`,
+and `contacts`. The app checks for a supported NOWEB version and a working
+owned session before enabling or attempting a post. Migration
+`0031_whatsapp_status` is required before deploying the API and ingestion
+worker. Automated checks use mocks and disposable PostgreSQL. Actual delivery,
+recipient visibility, and caption/link behavior still need validation with
+consenting test numbers on WhatsApp clients.
+
+### One-off Status from the dashboard
+
+Open a recent offer in dashboard publication history, generate its Status
+preview, and confirm the send separately. The preview uses the same JPEG renderer
+and shows the saved account and audience size. Save an owned account and explicit
+audience in Status settings; automatic publication can remain off.
+
+The selected record must still be within its original lifetime and have a valid
+price, affiliate link, and supported stored image. The server rejects changes to
+the previewed card, link, account, or audience before sending. One-off posts share
+the automatic feed's quotas, posting hours, spacing, pauses, and product/price
+deduplication. If blocked, the request is not queued. Attempts appear in the
+same publication history and never retry automatically, even after a confirmed
+transport failure.
+
 ## References
 
 Consulted on October 15, 2026:

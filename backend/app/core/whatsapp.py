@@ -1,6 +1,8 @@
 """Tenant-scoped WAHA access; operator credentials never reach browser clients."""
 
 import base64
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import os
 import re
 from urllib.parse import quote
@@ -17,6 +19,21 @@ CHANNEL_ID = re.compile(r"^\d+@newsletter$")
 def session_name(user_id: int) -> str:
     """Derive an isolated session from authenticated application identity."""
     return f"offers-user-{user_id}"
+
+
+def _retry_after(value: str) -> int | None:
+    if value.isascii() and value.isdigit() and len(value) <= 9:
+        return int(value)
+    if value:
+        try:
+            until = parsedate_to_datetime(value)
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=timezone.utc)
+            delay = (until - datetime.now(timezone.utc)).total_seconds()
+            return max(0, int(delay) + 1)
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return None
 
 
 class WahaClient:
@@ -45,11 +62,10 @@ class WahaClient:
                 json=body,
             )
         if response.is_error:
-            retry_after = response.headers.get("retry-after", "")
             raise BotPosterError(
                 "WhatsApp indisponível. Confira conexão e permissões do grupo.",
                 status_code=response.status_code,
-                retry_after=int(retry_after) if retry_after.isdigit() else None,
+                retry_after=_retry_after(response.headers.get("retry-after", "")),
             )
         return response
 
@@ -70,6 +86,52 @@ class WahaClient:
             "name": (data.get("me") or {}).get("pushName"),
             **({"session_exists": True} if include_session else {}),
         }
+
+    async def status_images_available(self) -> bool:
+        """Check the known NOWEB Status implementation and the owned session, read-only."""
+        server = (await self.request("GET", "server/version", timeout=5)).json()
+        version = re.match(
+            r"^(\d{4})\.(\d+)\.(\d+)(?:\b|$)", str(server.get("version", ""))
+        )
+        if not version or tuple(map(int, version.groups())) < (2026, 11, 1):
+            return False
+        session = (
+            await self.request("GET", f"sessions/{self.session}", timeout=5)
+        ).json()
+        return (
+            session.get("engine", server.get("engine")) == "NOWEB"
+            and session.get("status") == "WORKING"
+        )
+
+    async def send_status_image(
+        self, image: bytes, affiliate_url: str, contacts: list[str]
+    ):
+        """Make one WAHA image Status request; never fall back to all stored contacts."""
+        if not contacts:
+            raise ValueError("WhatsApp Status requires an explicit audience")
+        response = await self.request(
+            "POST",
+            f"{self.session}/status/image",
+            {
+                "file": {
+                    "mimetype": "image/jpeg",
+                    "filename": "oferta.jpg",
+                    "data": base64.b64encode(image).decode("ascii"),
+                },
+                "caption": f"Link de afiliado: {affiliate_url}",
+                "contacts": [f"{number}@c.us" for number in contacts],
+                "canBeReshared": False,
+            },
+            timeout=20,
+        )
+        if not response.is_success:
+            return False
+        data = response.json()
+        if not isinstance(data, dict):
+            return False
+        key = data.get("key")
+        identity = key.get("id") if isinstance(key, dict) else data.get("id")
+        return isinstance(identity, str) and bool(identity)
 
     async def start(self) -> dict:
         """Create or resume this tenant's session without clearing pairing data."""

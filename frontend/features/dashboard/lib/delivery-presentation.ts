@@ -39,7 +39,7 @@ export function formatDeliveryDate(value: string, compact = false) {
 }
 
 export function getDestinationPlatform(chatId: string): "whatsapp" | "telegram" {
-  return chatId.endsWith("@newsletter") || chatId.endsWith("@g.us") ? "whatsapp" : "telegram";
+  return chatId.endsWith("@newsletter") || chatId.endsWith("@g.us") || chatId === "status@broadcast" ? "whatsapp" : "telegram";
 }
 
 export function getDeliveryStage(delivery: Delivery) {

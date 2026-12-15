@@ -8,6 +8,7 @@ import { AffiliateLinkActions } from "@/features/dashboard/components/AffiliateL
 import { DeliveryRow } from "@/features/dashboard/components/DeliveryRow";
 import { ManualPostAction } from "@/features/dashboard/components/ManualPostAction";
 import { StatusBadge } from "@/features/dashboard/components/StatusBadge";
+import { StatusPostAction } from "@/features/dashboard/components/StatusPostAction";
 import { useDeliveryMessages } from "@/features/dashboard/hooks/use-delivery-messages";
 import { formatDeliveryDate, getPlatformLabel } from "@/features/dashboard/lib/delivery-presentation";
 import { describePublication } from "@/features/dashboard/lib/publication-presentation";
@@ -55,6 +56,9 @@ export function PublicationDetails({ publication, open, onOpenChange, onClosed, 
   const closeButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const detail = publication && describePublication(publication);
+  const statusSource = publication?.deliveries.find((delivery) =>
+    !delivery.manual && delivery.chat_id !== "status@broadcast" && delivery.title && delivery.price && delivery.affiliate_url,
+  );
   const messageIds = detail?.channels.filter(({ current }) => current.has_message).map(({ current }) => current.id) ?? [];
   const messages = useDeliveryMessages(messageIds, open);
 
@@ -109,6 +113,7 @@ export function PublicationDetails({ publication, open, onOpenChange, onClosed, 
                   deliveries={publication.deliveries}
                   onPosted={onPosted}
                 />
+                {statusSource && <StatusPostAction key={statusSource.id} deliveryId={statusSource.id} onPosted={onPosted} />}
               </div>
               <footer className="shrink-0 border-t px-4 py-3 sm:px-5">
                 <AffiliateLinkActions key={detail.linkedDelivery?.affiliate_url} url={detail.linkedDelivery?.affiliate_url ?? null} />

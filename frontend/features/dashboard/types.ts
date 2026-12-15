@@ -9,6 +9,7 @@ export type DeliveryStatus = "queued" | "retrying" | "sending" | "sent" | "faile
 export type Delivery = {
   enqueue_ms?: number | null;
   has_message?: boolean;
+  manual?: boolean;
   id: string;
   offer_id: string;
   title: string | null;
