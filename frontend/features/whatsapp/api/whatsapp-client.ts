@@ -67,4 +67,4 @@ export async function moveWhatsAppDestination(chat: ManagedWhatsAppChat, connect
   }
 }
 
-export const saveStatusArt = (api_key:string, accept_charges:boolean, allow_automatic:boolean) => request<{configured:boolean; automatic:boolean}>("/status-art","PUT",{api_key,accept_charges,allow_automatic});
+export const saveStatusArt = (enabled:boolean, allow_automatic:boolean) => request<{configured:boolean; automatic:boolean}>("/status-art","PUT",{enabled,allow_automatic});
