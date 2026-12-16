@@ -42,6 +42,7 @@ RUN mkdir -p /app/data
 
 # Copiar o restante do código
 COPY . .
+RUN test -s backend/worker/status_template.png
 
 # Comando para rodar o bot
 CMD ["python", "run.py"]

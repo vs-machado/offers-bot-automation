@@ -416,9 +416,17 @@ The feed can run without a group or channel. It keeps only the five newest
 distinct pending product/price combinations, up to the original offer expiry
 (never more than 600 seconds). It requires an affiliate link, price, and either
 source media or a supported retailer CDN image. The renderer decodes bounded images;
-arbitrary remote hosts and redirects are not fetched. Cards are 1080×1920 JPEGs
+arbitrary remote hosts and redirects are not fetched. Cards are 864×1536 JPEGs
 with product photo, price, and coupon only when present. The caption discloses
 and preserves the affiliate URL, including parameters.
+
+Apply migration 0032 after 0031. Configure a separate encrypted OpenAI API key per owner
+and explicitly accept charges. Automatic edits require separate consent. Each edit sends
+the template, product photo, title, price and optional coupon to GPT Image 2.
+No local text overlays. Review generated content for errors before posting.
+POST preview caches the original JPEG until expiry. Confirmation cannot generate.
+At most 10 attempts per UTC day including previews, with a conservative 15 minute
+carry-over at midnight. A failed generation consumes its attempt and is not retried.
 
 An attempt is durably reserved before the HTTP write. The worker retries only
 connection setup failures and explicit HTTP 429s, up to two retries within

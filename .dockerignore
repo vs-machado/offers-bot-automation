@@ -9,3 +9,5 @@ __pycache__/
 *.session-journal
 data/
 venv/
+preview-status-[123].jpg
+sample-preview.jpg

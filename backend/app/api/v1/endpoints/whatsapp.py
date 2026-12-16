@@ -21,7 +21,13 @@ from backend.app.models.whatsapp_connection import (
     WhatsAppConnection,
     WhatsAppConnectionState,
 )
-from backend.app.models.user import DestinationChannel, User
+from backend.app.models.user import DestinationChannel, User, UserConfig
+from backend.app.core.credentials import encrypt_config
+from backend.app.core.status_image_config import (
+    CONFIG_TYPE,
+    image_config,
+    valid_api_key,
+)
 from backend.app.models.whatsapp_policy import (
     WhatsAppDeliveryPolicy,
     WhatsAppDeliveryState,
@@ -288,6 +294,60 @@ async def _status_feed(db: AsyncSession, user_id: int):
     ).scalar_one_or_none()
 
 
+class ArtSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_key: str = Field(default="", repr=False)
+    accept_charges: StrictBool
+    allow_automatic: StrictBool
+
+
+async def _art_row(db, user_id):
+    return (
+        await db.execute(
+            select(UserConfig)
+            .where(UserConfig.user_id == user_id, UserConfig.config_type == CONFIG_TYPE)
+            .order_by(UserConfig.id)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+@router.put("/status-art")
+async def save_art(
+    body: ArtSettings,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await lock_connection_lifecycle(db, user.id)
+    row = await _art_row(db, user.id)
+    if not body.accept_charges:
+        await db.execute(
+            delete(UserConfig).where(
+                UserConfig.user_id == user.id, UserConfig.config_type == CONFIG_TYPE
+            )
+        )
+    else:
+        key = body.api_key.strip() or image_config(
+            row.config_data if row else None, user.id
+        ).get("api_key")
+        if not valid_api_key(key):
+            raise HTTPException(422, "Informe uma chave válida da API OpenAI.")
+        data = encrypt_config(
+            {**body.model_dump(), "api_key": key}, user.id, CONFIG_TYPE
+        )
+        if row:
+            row.config_data = data
+        else:
+            db.add(
+                UserConfig(user_id=user.id, config_type=CONFIG_TYPE, config_data=data)
+            )
+    await db.commit()
+    return {
+        "configured": body.accept_charges,
+        "automatic": body.accept_charges and body.allow_automatic,
+    }
+
+
 @router.get("/status-feed")
 async def get_status_feed(
     response: Response,
@@ -347,7 +407,13 @@ async def get_status_feed(
         ).first()
         if paused:
             pause = {"until": paused[0], "reason": REASONS.get(paused[1])}
+    art = await _art_row(db, user.id)
+    config = image_config(art.config_data if art else None, user.id)
     return {
+        "art": {
+            "configured": bool(config),
+            "automatic": config.get("allow_automatic") is True,
+        },
         "settings": StatusSettings(
             **feed.settings, enabled=feed.enabled, connection_id=feed.connection_id
         )
@@ -407,7 +473,7 @@ async def save_status_feed(
     return body
 
 
-@router.get("/status-publications/{delivery_id}/preview")
+@router.post("/status-publications/{delivery_id}/preview")
 async def get_status_preview(
     delivery_id: str,
     response: Response,

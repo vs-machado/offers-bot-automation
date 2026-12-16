@@ -1,10 +1,9 @@
-"""Render bounded, metadata-free WhatsApp Status cards."""
+"""Fetch bounded Status references."""
 
-from io import BytesIO
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from backend.worker.storefront_media import MAX_INPUT
 
@@ -61,55 +60,27 @@ async def download_image(url: str) -> bytes | None:
     if not safe_image_url(url):
         return None
     async with httpx.AsyncClient(
-        timeout=5, trust_env=False, follow_redirects=False
+        timeout=5,
+        trust_env=False,
+        follow_redirects=False,
+        headers={"Accept-Encoding": "identity"},
     ) as client:
         async with client.stream("GET", url) as response:
-            if not response.is_success or not response.headers.get(
-                "content-type", ""
-            ).startswith("image/"):
+            if (
+                not response.is_success
+                or not response.headers.get("content-type", "")
+                .lower()
+                .startswith("image/")
+                or response.headers.get("content-encoding", "identity").lower()
+                != "identity"
+            ):
                 return None
             body = bytearray()
-            async for chunk in response.aiter_bytes():
+            async for chunk in response.aiter_raw(chunk_size=64 * 1024):
                 if len(body) + len(chunk) > MAX_INPUT:
                     return None
                 body.extend(chunk)
             return bytes(body)
 
 
-def _line(draw, text, y, size, color):
-    text = " ".join(text.split())
-    font = ImageFont.load_default(size=size)
-    while draw.textlength(text, font=font) > 960:
-        text = text[:-2] + "…"
-    draw.text((540, y), text, font=font, fill=color, anchor="mm")
-
-
-def render_status(image: bytes, price: str, coupon: str | None) -> bytes | None:
-    """Fit product photo into a 9:16 JPEG; add price and a coupon only when present."""
-    if not image or len(image) > MAX_INPUT or not price.strip():
-        return None
-    try:
-        with Image.open(
-            BytesIO(image), formats=("JPEG", "PNG", "WEBP", "GIF")
-        ) as photo:
-            if photo.width * photo.height > 12_000_000:
-                return None
-            product = ImageOps.contain(
-                ImageOps.exif_transpose(photo).convert("RGBA"),
-                (960, 1100),
-                Image.Resampling.LANCZOS,
-            )
-        card = Image.new("RGB", (1080, 1920), "#10231e")
-        draw = ImageDraw.Draw(card)
-        draw.rounded_rectangle((60, 170, 1020, 1320), radius=42, fill="white")
-        card.paste(
-            product, ((1080 - product.width) // 2, 745 - product.height // 2), product
-        )
-        _line(draw, price, 1510 if coupon else 1580, 106, "#b5f6ad")
-        if coupon and coupon.strip():
-            _line(draw, f"Cupom: {coupon}", 1690, 58, "white")
-        output = BytesIO()
-        card.save(output, "JPEG", quality=89, optimize=True)
-        return output.getvalue()
-    except (OSError, ValueError, Image.DecompressionBombError):
-        return None
+TEMPLATE_PATH = Path(__file__).with_name("status_template.png")

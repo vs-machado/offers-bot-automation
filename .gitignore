@@ -10,3 +10,4 @@ venv
 .omo/
 tasks/
 frontend/node_modules
+/preview-status-[123].jpg
