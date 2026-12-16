@@ -14,6 +14,7 @@ from backend.app.core.delivery_errors import REASONS
 from backend.app.core.whatsapp import WahaClient
 from backend.app.schemas.whatsapp_status import STATUS_CHAT, StatusSettings
 from backend.worker.poster import BotPosterError
+from backend.worker.status_image_edits import offer_card, ImageEditError
 from backend.worker.status_image import safe_image_url, web_url
 from backend.worker.whatsapp_delivery import connection_scope, load_policy, lock_account
 from backend.worker.whatsapp_status import (
@@ -25,7 +26,6 @@ from backend.worker.whatsapp_status import (
     _record_status_attempt,
     _status_expiry,
     _status_slot,
-    render_offer_card,
     schedule_open,
     send_reserved,
 )
@@ -171,16 +171,28 @@ def _load_preview(user_id, delivery_id):
     return source, feed, account, primary
 
 
-async def preview_status(user_id, delivery_id):
+async def preview_status(user_id, delivery_id, *, generate=True):
     """Render an owned, still-fresh offer without reserving or contacting WAHA."""
     source, feed, account, primary = await asyncio.to_thread(
         _load_preview, user_id, delivery_id
     )
-    card = await render_offer_card(source.offer, source.media)
-    if not card:
-        raise StatusPublicationError(
-            422, "A oferta não tem uma imagem compatível com Status."
+
+    def check(conn, now):
+        if _source(conn, user_id, delivery_id, now) != source or _load_owner_settings(
+            conn, user_id
+        ) != (feed, account, primary):
+            raise StatusPublicationError(409, "Oferta ou conta alterada.")
+        return _check_freshness(
+            source, load_policy(conn, user_id, feed.connection_id), now
         )
+
+    scope = f"{source.key}:{source.source_at.isoformat()}:{source.offer['title']}:{source.offer['price']}:{source.offer['coupon']}"
+    try:
+        card = await offer_card(
+            user_id, scope, source.offer, source.media, check, charge_allowed=generate
+        )
+    except ImageEditError as exc:
+        raise StatusPublicationError(exc.status_code, str(exc)) from exc
     return StatusPreview(source, feed, account, primary, card)
 
 
@@ -244,7 +256,7 @@ def reserve_manual_status(user_id, delivery_id, preview):
 
 async def publish_manual_status(user_id, delivery_id, fingerprint):
     """Make at most one write after explicit confirmation; never queue a retry."""
-    preview = await preview_status(user_id, delivery_id)
+    preview = await preview_status(user_id, delivery_id, generate=False)
     if not compare_digest(fingerprint, preview.fingerprint(user_id, delivery_id)):
         raise StatusPublicationError(
             409,

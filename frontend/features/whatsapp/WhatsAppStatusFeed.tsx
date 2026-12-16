@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getWhatsAppStatusFeed, saveWhatsAppStatusFeed } from "./api/whatsapp-client";
+import { saveStatusArt, getWhatsAppStatusFeed, saveWhatsAppStatusFeed } from "./api/whatsapp-client";
 import type { WhatsAppConnectionSummary, WhatsAppStatusFeedData, WhatsAppStatusFeedSettings } from "./types";
 
 const categories = [
@@ -59,6 +59,26 @@ export function WhatsAppStatusFeed({ connections }: { connections: WhatsAppConne
     {data?.pause ? <p className="text-sm">Pausa automática até {new Date(data.pause.until).toLocaleString("pt-BR")}. {data.pause.reason}</p> : null}
     {data?.last_result ? <p className="text-sm">Última publicação: {outcomes[data.last_result.status] ?? data.last_result.status}. {data.last_result.reason}</p> : null}
     {message ? <p role={message.error ? "alert" : "status"} className={message.error ? "text-sm text-destructive" : "text-sm"}>{message.text}</p> : null}
+    {data && <form key={JSON.stringify(data.art)} className="space-y-2 rounded-lg border p-3 text-sm" onSubmit={async event=>{
+      event.preventDefault();
+      const form=event.currentTarget;
+      const values=new FormData(form);
+      setIsBusy(true);
+      try {
+        const art=await saveStatusArt(String(values.get("key")||""),values.has("accept"),values.has("auto"));
+        form.reset();
+        setData({...data,art});
+        setMessage({error:false,text:art.configured?"Preferências de imagem salvas.":"Geração desativada e chave removida."});
+      } catch(error){setMessage({error:true,text:error instanceof Error?error.message:"Erro ao salvar."});}
+      finally {setIsBusy(false);}
+    }}>
+      <strong>Arte por GPT · {data.art?.configured?"Chave salva":"Desativada"}</strong>
+      <p>A foto, descrição, preço e cupom vão para a OpenAI. Até 10 gerações por dia, incluindo prévias. A IA pode errar valores. Desmarque a autorização e salve para remover a chave.</p>
+      <Input aria-label="Chave da API OpenAI" name="key" type="password" autoComplete="off" placeholder={data.art?.configured?"Deixe vazio para manter a chave":"Chave da API OpenAI"} />
+      <label className="block"><input type="checkbox" name="accept" defaultChecked={data.art?.configured}/> Autorizo a cobrança das imagens na minha conta OpenAI</label>
+      <label className="block"><input type="checkbox" name="auto" defaultChecked={data.art?.automatic}/> Permitir também geração automática paga sem revisão</label>
+      <Button type="submit" disabled={isBusy}>Salvar preferências de imagem</Button>
+    </form>}
     {draft ? <form onSubmit={(event) => void save(event)}>
       <fieldset disabled={isBusy} className="space-y-4">
         <label className="flex gap-2 text-sm"><input type="checkbox" checked={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} /> Ativar publicações automáticas</label>

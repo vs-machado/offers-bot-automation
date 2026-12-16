@@ -23,7 +23,7 @@ async function statusRequest<T>(id: string, suffix: string, init?: RequestInit):
 }
 
 export function getStatusPreview(id: string) {
-  return statusRequest<StatusPreview>(id, "/preview");
+  return statusRequest<StatusPreview>(id, "/preview", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
 }
 
 export function publishStatus(id: string, fingerprint: string) {

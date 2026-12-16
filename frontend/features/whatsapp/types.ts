@@ -81,6 +81,7 @@ export type WhatsAppStatusFeedSettings = {
 };
 
 export type WhatsAppStatusFeedData = {
+  art?: {configured:boolean; automatic:boolean};
   settings: WhatsAppStatusFeedSettings;
   last_result: { status: string; reason: string | null } | null;
   pause: { until: string; reason: string | null } | null;

@@ -25,10 +25,9 @@ from backend.app.core.shopee_source import SOURCE_ID as SHOPEE_SOURCE_ID
 from backend.app.core.whatsapp import WahaClient
 from backend.app.schemas.whatsapp_policy import promotion_ttl
 from backend.app.schemas.whatsapp_status import STATUS_CHAT, StatusSettings
+from backend.worker.status_image_edits import offer_card, ImageEditError, purge_edits
 from backend.worker.poster import BotPosterError
 from backend.worker.status_image import (
-    download_image,
-    render_status,
     safe_image_url,
     web_url,
 )
@@ -422,6 +421,7 @@ async def send_reserved(
 
 def _active_users():
     with connect() as conn:
+        purge_edits(conn)
         conn.execute(
             "DELETE FROM whatsapp_status_candidates WHERE expires_at<=CURRENT_TIMESTAMP"
         )
@@ -433,20 +433,29 @@ def _active_users():
         ]
 
 
-async def render_offer_card(offer, image):
-    """Generate the same bounded JPEG for preview, one-off and automatic writes."""
-    card = await asyncio.to_thread(
-        render_status, image, offer["price"], offer["coupon"]
-    )
-    if card or not offer["image_url"]:
-        return card
-    try:
-        image = await asyncio.wait_for(download_image(offer["image_url"]), timeout=6)
-    except (asyncio.TimeoutError, httpx.HTTPError):
-        return None
-    return await asyncio.to_thread(
-        render_status, image, offer["price"], offer["coupon"]
-    )
+def _admit_edit(conn, now, user_id, feed, identity, offer):
+    row = conn.execute(
+        """SELECT source_at,expires_at,dedup_key,offer FROM whatsapp_status_candidates
+        WHERE user_id=%s AND id=%s AND NOT EXISTS (SELECT 1 FROM promotion_deliveries WHERE id=%s)""",
+        (user_id, identity, identity),
+    ).fetchone()
+    if (
+        not row
+        or row[3] != offer
+        or _feed(conn, user_id, locked=True) != feed
+        or not _eligible(conn, user_id, feed, offer)
+    ):
+        raise ImageEditError(409, "Oferta ou configuração alterada.")
+    scope, primary = connection_scope(conn, user_id, feed.connection_id)
+    policy = load_policy(conn, user_id, scope)
+    slot, _ = _status_slot(conn, user_id, scope, primary, policy, now)
+    if (
+        slot > now
+        or has_recent_delivery(conn, user_id, STATUS_CHAT, row[2], now)
+        or not schedule_open(now, policy, feed.daily_limit, _recent(conn, user_id, now))
+    ):
+        raise ImageEditError(409, "Oferta duplicada ou fora do horário.")
+    return _status_expiry(policy, row[0], row[1])
 
 
 async def publish_status_once(user_id):
@@ -460,8 +469,26 @@ async def publish_status_once(user_id):
     if not await client.status_images_available():
         return
     for identity, offer, local_image in rows:
-        card = await render_offer_card(offer, local_image)
-        if not card:
+        try:
+            card = await offer_card(
+                user_id,
+                identity,
+                offer,
+                local_image,
+                lambda conn, now, identity=identity, offer=offer: _admit_edit(
+                    conn, now, user_id, feed, identity, offer
+                ),
+                automatic=True,
+            )
+        except ImageEditError as exc:
+            LOGGER.warning(
+                "Status image unavailable for user %s (%s): %s",
+                user_id,
+                exc.status_code,
+                exc,
+            )
+            if exc.status_code >= 429:
+                return
             continue
         claim = await asyncio.to_thread(reserve, user_id, feed, identity)
         if claim:

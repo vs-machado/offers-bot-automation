@@ -15,7 +15,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from fastapi.testclient import TestClient
 import httpx
-from PIL import Image, ImageChops
+from PIL import Image
 import psycopg
 from psycopg import sql
 import sqlalchemy as sa
@@ -34,7 +34,8 @@ from backend.app.schemas.whatsapp_policy import WhatsAppPolicy
 from backend.app.schemas.whatsapp_status import STATUS_CHAT, StatusSettings
 from backend.worker import manual_whatsapp_status as manual, whatsapp_status as worker
 from backend.worker.poster import BotPosterError
-from backend.worker.status_image import render_status, safe_image_url
+from backend.worker.status_image import safe_image_url
+from backend.worker import status_image_edits as art
 from backend.worker.whatsapp_delivery import current_send_slot
 from tests.auth_fixtures import SQLiteAsyncSession, create_identity
 
@@ -45,25 +46,46 @@ def product_image():
     return buf.getvalue()
 
 
+def mock_card():
+    buf = BytesIO()
+    Image.new("RGB", art.SIZE).save(buf, "JPEG")
+    return buf.getvalue()
+
+
 class ImageAndScheduleTests(unittest.TestCase):
-    def test_vertical_card_contains_photo_and_conditional_coupon(self):
-        photo = product_image()
-        with (
-            Image.open(BytesIO(render_status(photo, "R$ 10,90", None))) as plain,
-            Image.open(BytesIO(render_status(photo, "R$ 10,90", "PROMO10"))) as coupon,
-        ):
-            self.assertEqual((plain.size, plain.format), ((1080, 1920), "JPEG"))
-            self.assertGreater(plain.getpixel((540, 745))[0], 200)
-            self.assertLess(plain.getpixel((540, 745))[1], 20)
-            region = (60, 1640, 1020, 1740)
-            neutral = Image.new("RGB", (960, 100), plain.getpixel((0, 1690)))
-            self.assertIsNone(
-                ImageChops.difference(plain.crop(region), neutral).getbbox()
+    def test_edit_request(self):
+        import json
+
+        async def handler(req):
+            self.assertEqual(req.url.path, "/v1/images/edits")
+            self.assertEqual(req.content.count(b'name="image[]"'), 2)
+            for expected in [
+                "background.png",
+                "product.png",
+                "Produto",
+                "R$ 12,00",
+                "OFERTA10",
+                "864x1536",
+            ]:
+                self.assertIn(expected.encode(), req.content)
+            data = json.dumps(
+                {"data": [{"b64_json": base64.b64encode(mock_card()).decode()}]}
             )
-            self.assertIsNotNone(
-                ImageChops.difference(coupon.crop(region), neutral).getbbox()
+            return httpx.Response(200, stream=httpx.ByteStream(data.encode()))
+
+        self.assertIsNone(art._reference(b"bogus"))
+        self.assertNotIn('"cupom":', art._prompt(dict(title="Teste", price="R$ 5")))
+        prompt = art._prompt(dict(title="Produto", price="R$ 12,00", coupon="OFERTA10"))
+        card = asyncio.run(
+            art.request_edit(
+                "test",
+                art._background(),
+                product_image(),
+                prompt,
+                transport=httpx.MockTransport(handler),
             )
-        self.assertIsNone(render_status(b"not an image", "R$ 10,90", None))
+        )
+        self.assertEqual(card, mock_card())
 
     def test_remote_media_is_limited_to_known_https_endpoints(self):
         self.assertTrue(safe_image_url("https://http2.mlstatic.com/photo.jpg"))
@@ -276,10 +298,35 @@ class StatusAPITests(unittest.TestCase):
             self.client.get(route, headers=owner).json()["settings"]["enabled"]
         )
 
+    def test_art_access(self):
+        from cryptography.fernet import Fernet
+
+        with patch.dict(
+            os.environ, CREDENTIALS_ENCRYPTION_KEY=Fernet.generate_key().decode()
+        ):
+            route = "/users/me/whatsapp/status-art"
+            body = dict(
+                api_key="sk-" + "x" * 30, accept_charges=True, allow_automatic=False
+            )
+            result = self.client.put(route, headers=self.headers[0], json=body)
+            self.assertEqual(result.json(), {"configured": True, "automatic": False})
+            for i in range(2):
+                feed = self.client.get(
+                    "/users/me/whatsapp/status-feed", headers=self.headers[i]
+                )
+                self.assertNotIn(body["api_key"], feed.text)
+                self.assertEqual(feed.json()["art"]["configured"], i == 0)
+            body["accept_charges"] = False
+            self.assertFalse(
+                self.client.put(route, headers=self.headers[0], json=body).json()[
+                    "configured"
+                ]
+            )
+
     def test_dashboard_routes_require_auth_and_explicit_confirmation(self):
         route = "/users/me/whatsapp/status-publications/source"
         owner = self.headers[0]
-        self.assertEqual(self.client.get(f"{route}/preview").status_code, 401)
+        self.assertEqual(self.client.post(f"{route}/preview").status_code, 401)
         self.assertEqual(
             self.client.post(route, json={"fingerprint": "a" * 64}).status_code, 401
         )
@@ -322,6 +369,9 @@ class StatusPostgresTests(unittest.TestCase):
         ):
             migration.downgrade()
             migration.upgrade()
+            importlib.import_module(
+                "backend.alembic.versions.0032_status_image_edits"
+            ).upgrade()
         self.feed = StatusSettings(
             connection_id=11,
             enabled=True,
@@ -345,7 +395,12 @@ class StatusPostgresTests(unittest.TestCase):
             )
             db.commit()
         self.now = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
+        self.edit = AsyncMock(return_value=mock_card())
         for patcher in (
+            patch.object(art, "connect", self.connection),
+            patch.object(art, "_now", lambda: self.now),
+            patch.object(art, "_owner_key", return_value="mock"),
+            patch.object(art, "request_edit", self.edit),
             patch.object(worker, "connect", self.connection),
             patch.object(worker, "_now", lambda: self.now),
             patch.object(manual, "connect", self.connection),
@@ -508,14 +563,14 @@ class StatusPostgresTests(unittest.TestCase):
             ) as preflight,
             patch.object(WahaClient, "send_status_image", autospec=True) as send,
             patch.object(worker, "record_outcome"),
-            patch.object(worker, "download_image", new_callable=AsyncMock) as download,
+            patch.object(art, "download_image", new_callable=AsyncMock) as download,
         ):
             send.side_effect = httpx.ConnectError("definite setup failure")
             preview = asyncio.run(manual.preview_status(1, delivery))
             preflight.assert_not_awaited()
             send.assert_not_awaited()
             with Image.open(BytesIO(preview.card)) as card:
-                self.assertEqual((card.format, card.size), ("JPEG", (1080, 1920)))
+                self.assertEqual((card.format, card.size), ("JPEG", art.SIZE))
             self.assertEqual(preview.account, "Secondary")
             result = asyncio.run(
                 manual.publish_manual_status(
@@ -541,6 +596,7 @@ class StatusPostgresTests(unittest.TestCase):
                     )
                 )
             send.assert_awaited_once()
+            self.edit.assert_awaited_once()
             download.assert_not_awaited()
         with self.connection() as conn:
             self.assertEqual(

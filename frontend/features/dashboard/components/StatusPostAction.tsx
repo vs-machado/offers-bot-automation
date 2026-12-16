@@ -52,11 +52,11 @@ export function StatusPostAction({ deliveryId, onPosted }: { deliveryId: string;
     <section className="space-y-2 rounded-lg border bg-card p-3" aria-label="Status do WhatsApp">
       <p className="text-sm font-medium">Publicar no Status do WhatsApp</p>
       <p className="text-xs/relaxed text-muted-foreground">
-        Envio único para a conta e a audiência salvas nas <Link href="/settings/destinations#whatsapp" className="underline">configurações de Status</Link>. Os limites de envio continuam valendo.
+        Envio único para a conta e a audiência salvas nas <Link href="/settings/destinations#whatsapp" className="underline">configurações de Status</Link>. A OpenAI cobra pela geração da prévia. Confira foto, preço e cupom antes de confirmar.
       </p>
       {preview ? (
         <>
-          <Image unoptimized src={`data:image/jpeg;base64,${preview.image}`} alt="Prévia da oferta no Status" width={1080} height={1920} className="h-auto w-40 rounded-md" />
+          <Image unoptimized src={`data:image/jpeg;base64,${preview.image}`} alt="Prévia da oferta no Status" width={864} height={1536} className="h-auto w-40 rounded-md" />
           <p className="text-xs text-muted-foreground">Conta: {preview.account} · {preview.audience_count} {preview.audience_count === 1 ? "contato" : "contatos"}</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" disabled={busy !== null} onClick={confirmPublication}>{busy === "publish" ? "Publicando…" : "Confirmar publicação"}</Button>

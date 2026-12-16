@@ -66,3 +66,5 @@ export async function moveWhatsAppDestination(chat: ManagedWhatsAppChat, connect
     throw new Error(getApiErrorMessage(data, "Não foi possível transferir destino."));
   }
 }
+
+export const saveStatusArt = (api_key:string, accept_charges:boolean, allow_automatic:boolean) => request<{configured:boolean; automatic:boolean}>("/status-art","PUT",{api_key,accept_charges,allow_automatic});
