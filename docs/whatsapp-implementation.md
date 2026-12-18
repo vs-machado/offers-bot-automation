@@ -444,13 +444,14 @@ arbitrary remote hosts and redirects are not fetched. Cards are 864×1536 JPEGs
 with product photo, price, and coupon only when present. The caption discloses
 and preserves the affiliate URL, including parameters.
 
-Apply migration 0032 after 0031. Configure a separate encrypted OpenAI API key per owner
-and explicitly accept charges. Automatic edits require separate consent. Each edit sends
-the template, product photo, title, price and optional coupon to GPT Image 2.
-No local text overlays. Review generated content for errors before posting.
-POST preview caches the original JPEG until expiry. Confirmation cannot generate.
-At most 10 attempts per UTC day including previews, with a conservative 15 minute
-carry-over at midnight. A failed generation consumes its attempt and is not retried.
+Apply migrations 0032 and 0033 in order. Migration 0033 preserves existing stored Status image API credentials. Legacy
+settings remain inactive under a separate configuration type; each owner must opt
+in again. Saving or disabling the new consent does not erase legacy credentials. Images are generated through the host Codex ChatGPT session. The
+template, product photo, description, price and optional coupon are sent for
+generation. Review generated content before posting. Preview caches the JPEG
+until expiry. Confirmation cannot generate. At most 10 attempts per UTC day,
+including previews, with a conservative 15-minute carry-over at midnight. A
+failed generation consumes its attempt and is not retried.
 
 An attempt is durably reserved before the HTTP write. The worker retries only
 connection setup failures and explicit HTTP 429s, up to two retries within
@@ -494,3 +495,41 @@ Consulted on October 15, 2026:
 The blocking guide primarily contains recommendations for private messages and
 heuristic reports. Do not treat intervals, report counts, or supposed "reputation
 points" as official rules or evidence of safety for channels.
+
+### Host Codex image service
+
+Run the service on the host, separately from application containers. Install
+Codex CLI and sign in with `codex login` using ChatGPT, then verify that this
+CLI environment has the `image_gen` tool available to `codex exec`. The service
+requires ChatGPT authentication in `CODEX_HOME/auth.json`; API-key authentication
+is rejected. Keep the Codex home and its credentials accessible only to the host
+service account. Do not mount them into application containers. Availability of
+image generation depends on the installed Codex environment and account.
+
+Create a private socket directory and a separate long random bearer-token file.
+Give only the service and intended callers access to the directory, socket and
+token. Run one service process from the repository root:
+
+```bash
+export STATUS_IMAGE_SERVICE_TOKEN_FILE=/absolute/private/path/token
+.venv/bin/uvicorn local_image_service.app:app --uds /absolute/private/path/image.sock --workers 1 --no-access-log
+```
+
+Set `STATUS_IMAGE_SERVICE_SOCKET` and `STATUS_IMAGE_SERVICE_TOKEN_FILE` in API
+and worker environments, mounting only the socket and token when containerized.
+The service rejects TCP requests and requires the bearer token. Any holder of
+both socket access and token can generate images with the host account. Do not
+log request bodies or prompts. Without the service, generation fails; there is
+no Images API fallback. The service allows two concurrent jobs per process,
+uses a temporary directory per job, times out and kills the process group, and
+validates the result before conversion to a Status JPEG. The service account and
+its Codex configuration must be trusted. Provider limits and account usage may
+apply. Test login, tool availability and a complete preview on a non-production
+host before deployment; this change does not deploy or modify production.
+
+All users share the host ChatGPT account, Codex configuration, service token and
+concurrency pool. Application consent and quotas are per user, but this service
+does not provide per-user provider credentials, billing, resource isolation or
+independent trust boundaries. The Codex process inherits the service account
+environment and host access permitted by its sandbox; use only in a trusted
+single-tenant environment until stronger isolation is implemented.
