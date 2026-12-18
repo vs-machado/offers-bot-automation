@@ -55,6 +55,6 @@ class WhatsAppSourceEvent(Base):
     identity: Mapped[str] = mapped_column(String(64), primary_key=True)
     revision: Mapped[str] = mapped_column(String(32))
     body: Mapped[str | None] = mapped_column(Text)
-    media_path: Mapped[str | None] = mapped_column(String(900))
+    media_path: Mapped[str | None] = mapped_column(Text)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
