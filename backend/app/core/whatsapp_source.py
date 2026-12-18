@@ -14,8 +14,6 @@ from backend.app.core.whatsapp import GROUP_ID
 from backend.app.core.whatsapp_connections import client_for
 from backend.app.models.whatsapp_connection import WhatsAppConnection
 from backend.app.models.whatsapp_source import WhatsAppSource, WhatsAppSourceEvent
-from offers_bot.parser import product_match_keys
-from backend.worker.whatsapp_delivery import normalize_price
 
 HISTORY_LIMIT = 50
 TELEGRAM_LIMIT = 100
@@ -85,6 +83,10 @@ def incoming_message(event: object, now: float):
 
 def fingerprints(offer) -> list[str]:
     """Match normalized marketplace identity at the same observed price."""
+    # Only worker diagnostics parse offers; the API image does not ship offers_bot.
+    from offers_bot.parser import product_match_keys
+    from backend.worker.whatsapp_delivery import normalize_price
+
     prices = [normalize_price(value or "") for value in (offer.price, offer.card_price)]
     return [digest(json.dumps([key, prices])) for key in product_match_keys(offer.url)]
 
