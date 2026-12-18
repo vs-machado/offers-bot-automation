@@ -1,5 +1,6 @@
 """Private WAHA ingestion; diagnostics cannot invoke any delivery code."""
 
+import base64
 from datetime import datetime, timezone
 import hashlib
 import hmac
@@ -89,6 +90,31 @@ def fingerprints(offer) -> list[str]:
 
     prices = [normalize_price(value or "") for value in (offer.price, offer.card_price)]
     return [digest(json.dumps([key, prices])) for key in product_match_keys(offer.url)]
+
+
+PREVIEW_PREFIX = "data:image/jpeg;base64,"
+MAX_PREVIEW_BYTES = 64 * 1024
+
+
+def preview_image(payload: dict) -> str | None:
+    """Extract the bounded embedded JPEG from a NOWEB link preview."""
+    value = payload.get("_data")
+    for key in ("message", "extendedTextMessage", "jpegThumbnail"):
+        value = value.get(key) if isinstance(value, dict) else None
+    if isinstance(value, dict) and value.get("type") == "Buffer":
+        value = value.get("data")
+    try:
+        if isinstance(value, list) and len(value) <= MAX_PREVIEW_BYTES:
+            image = bytes(value)
+        elif isinstance(value, str) and len(value) <= 4 * ((MAX_PREVIEW_BYTES + 2) // 3):
+            image = base64.b64decode(value, validate=True)
+        else:
+            return None
+    except (ValueError, TypeError):
+        return None
+    if len(image) <= MAX_PREVIEW_BYTES and image.startswith(bytes((255, 216, 255))):
+        return PREVIEW_PREFIX + base64.b64encode(image).decode("ascii")
+    return None
 
 
 def media_path(payload: dict) -> str | None:
@@ -224,7 +250,7 @@ async def record_event(db, event: object, now: datetime) -> None:
             identity=identity,
             revision=source.revision,
             body=body,
-            media_path=media_path(event["payload"]),
+            media_path=media_path(event["payload"]) or preview_image(event["payload"]),
             received_at=datetime.fromtimestamp(stamp, timezone.utc),
         )
         .on_conflict_do_nothing()

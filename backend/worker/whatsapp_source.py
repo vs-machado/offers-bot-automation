@@ -1,6 +1,7 @@
 """Process the WAHA inbox with the shared offer pipeline."""
 
 import asyncio
+import base64
 from datetime import datetime, timedelta, timezone
 import logging
 from pathlib import Path
@@ -12,7 +13,7 @@ from sqlalchemy import delete, select
 from backend.app.core.db.session import AsyncSessionLocal
 from backend.app.core.source_terms import compile_source_terms
 from backend.app.core.whatsapp_connections import client_for
-from backend.app.core.whatsapp_source import HISTORY_LIMIT, report_for
+from backend.app.core.whatsapp_source import HISTORY_LIMIT, PREVIEW_PREFIX, report_for
 from backend.app.models.whatsapp_connection import WhatsAppConnection
 from backend.app.models.whatsapp_source import WhatsAppSource, WhatsAppSourceEvent
 from backend.app.schemas.whatsapp_policy import promotion_ttl
@@ -63,7 +64,15 @@ async def claim_event():
 
 
 async def _image(client, path: str, directory: str) -> str | None:
-    """Download a bounded image from the configured WAHA file server only."""
+    """Materialize an embedded JPEG or download its WAHA-hosted file."""
+    if path.startswith(PREVIEW_PREFIX):
+        try:
+            content = base64.b64decode(path.removeprefix(PREVIEW_PREFIX), validate=True)
+            file = Path(directory) / "offer-preview.jpg"
+            await asyncio.to_thread(file.write_bytes, content)
+            return str(file)
+        except (OSError, ValueError):
+            return None
     if not client.base_url or not client.api_key:
         return None
     try:
