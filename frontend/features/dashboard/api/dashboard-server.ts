@@ -47,3 +47,8 @@ export async function getDestinations(accessToken?: string) {
 export async function getUserConfigs(accessToken?: string) {
   return (await getAuthenticated<ConfigSummary[]>("/users/me/configs", accessToken)) ?? [];
 }
+
+export async function getLiveWhatsAppSources(accessToken?: string) {
+  const data = await getAuthenticated<{ available: boolean; sources: { mode: string }[] }>("/users/me/whatsapp/source?include_reports=false", accessToken);
+  return data?.available ? data.sources.filter((source) => source.mode === "publish").length : 0;
+}

@@ -15,7 +15,10 @@ async function proxyToBackend(
 ) {
   const { path = [] } = await context.params;
   const incomingUrl = new URL(request.url);
-  const targetUrl = `${apiBaseUrl}/${path.join("/")}${incomingUrl.search}`;
+  const targetUrl = new URL(`${apiBaseUrl}/${path.join("/")}${incomingUrl.search}`);
+  if (/^\/internal(?:\/|$)/.test(targetUrl.pathname)) {
+    return NextResponse.json({ detail: "Rota não encontrada." }, { status: 404 });
+  }
   const headers = new Headers(request.headers);
   headers.set("Authorization", `Bearer ${accessToken}`);
   headers.delete("host");

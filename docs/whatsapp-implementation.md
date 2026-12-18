@@ -5,12 +5,36 @@
 ## Objective
 
 Connect WhatsApp accounts and publish to **channels**, integrated into the UI,
-tutorial, and bot settings. Offers still originate from the Telegram catalog;
-distribution uses each user's enabled destinations.
+tutorial, and bot settings. Distribution uses each user's enabled destinations
+and can accept offers from the Telegram catalog or opted-in WhatsApp groups.
 
 This document guides implementation, review, and validation of the feature.
 The measures below reduce abuse and operational failures but do not guarantee
 protection from bans: WAHA is an unofficial client.
+
+## WhatsApp as an offer source
+
+Deploy the backend and worker with migration `0033_whatsapp_source_debug`.
+Set a dedicated random `WAHA_SOURCE_WEBHOOK_SECRET` in the Offers Bot backend.
+On each WAHA session used for collection, add a webhook for `message` with
+`hmac.key` set to the same value. WAHA signs the body with SHA-512. Its URL is
+`http://backend:8000/internal/waha/source-events` if the two services share a
+private network where `backend` resolves; use an unambiguous private DNS name
+for the Offers Bot backend on a shared network with multiple backends. Keep
+existing session settings and webhook consumers configured when updating WAHA.
+The webhook ingress does not require Baileys as a separate service.
+
+Start with an authorized group in debug under **Origens de ofertas → WhatsApp**.
+Check a new offer appears while a private message, an unselected group and the
+account's own sends do not. Debug uses the Telegram parser and title filters but
+does not generate affiliate links or deliver. The feed shows the last 50 decisions
+per group and compares parsed product and price with recently observed Telegram
+offers after the source was enabled. Publish mode uses the shared affiliate and
+destination policies, including cross-source delivery deduplication. Pending
+automatic sends are cancelled if the source's saved rules change. Source media
+requires a WAHA image file URL; otherwise the normal affiliate image fallback applies.
+Messages are processed from a short-lived inbox. The text is cleared at claim;
+an interrupted claim is not replayed. Test image captions with a real NOWEB session.
 
 ## Implementation requirements
 

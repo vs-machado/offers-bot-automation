@@ -39,6 +39,7 @@ from backend.app.core.shopee_source import (
 from backend.worker.shopee_source import claim_observation, recent_observations
 from backend.worker.poster import BotPoster
 from backend.worker.store import PgOfferStore
+from backend.app.core.whatsapp_source import remember_telegram
 from backend.app.core.delivery_errors import classify_failure
 from offers_bot.message_context import promotion_context, source_timestamp
 from offers_bot.aliexpress import AliExpressClient
@@ -102,6 +103,7 @@ class UserBotInstance:
         self._magalu: MagaluClient | None = None
         self._config_signature: str | None = None
         self._nvidia_models = DEFAULT_MODELS
+        self.whatsapp_comparison = False
 
     @property
     def source_chats(self) -> tuple[str, ...]:
@@ -286,7 +288,7 @@ class UserBotInstance:
             return
         try:
             started = time.monotonic()
-            offers = await extract_offers_async(text, nvidia_models=self._nvidia_models)
+            offers = await self.parse_source_message(text)
         except Exception as exc:
             await self._record_failure(
                 classify_failure(exc, "processing"), "processing"
@@ -300,7 +302,63 @@ class UserBotInstance:
             len(offers),
             (time.monotonic() - started) * 1000,
         )
-        await self._process_offers(source_chat, message_id, offers, source_image_url)
+        if self.whatsapp_comparison:
+            try:
+                async with self._db_factory() as db:
+                    await remember_telegram(
+                        db,
+                        self.user_id,
+                        [
+                            offer
+                            for offer in offers
+                            if self.passes_source_terms(source_chat, offer)
+                        ],
+                        datetime.fromtimestamp(
+                            source_timestamp.get() or time.time(), timezone.utc
+                        ),
+                    )
+            except Exception:
+                LOGGER.exception(
+                    "Could not record Telegram comparison keys for user %s",
+                    self.user_id,
+                )
+        if not self.whatsapp_comparison or self.active:
+            await self._process_offers(
+                source_chat, message_id, offers, source_image_url
+            )
+
+    async def parse_source_message(self, text: str) -> list[Offer]:
+        """Run the shared source parser with this tenant's AI configuration."""
+        return await extract_offers_async(text, nvidia_models=self._nvidia_models)
+
+    def passes_source_terms(self, source_chat: str, offer: Offer) -> bool:
+        allow = self._source_allowlists.get(source_chat, ())
+        block = self._source_blacklists.get(source_chat, ())
+        return not matches_source_terms(offer.title, block) and (
+            not allow or matches_source_terms(offer.title, allow)
+        )
+
+    def set_whatsapp_terms(
+        self, source: str, allow: tuple[str, ...], block: tuple[str, ...]
+    ) -> None:
+        self._source_allowlists[source] = allow
+        self._source_blacklists[source] = block
+
+    async def process_whatsapp_offers(
+        self,
+        source: str,
+        identity: str,
+        offers: list[Offer],
+        image: str | None,
+        source_groups: set[str],
+    ) -> None:
+        """Route vetted live input through the existing affiliate and destination pipeline."""
+        self._destination_chat_ids = tuple(
+            chat for chat in self._destination_chat_ids if chat not in source_groups
+        )
+        await self._process_offers(
+            source, int(identity[:8], 16) & 0x7FFFFFFF, offers, image
+        )
 
     async def collect_shopee(self) -> None:
         """Rotate through saved terms while keeping one Shopee request per poll."""
@@ -432,8 +490,6 @@ class UserBotInstance:
         source_image_url: str | None,
     ) -> None:
         """Share routing, affiliate generation and delivery dedup across input providers."""
-        blacklist = self._source_blacklists.get(source_chat, ())
-        allowlist = self._source_allowlists.get(source_chat, ())
         processed_product_keys: set[str] = set()
 
         async with self._db_factory() as db:
@@ -462,9 +518,7 @@ class UserBotInstance:
                 )
                 failure_stage = "affiliate"
                 try:
-                    if matches_source_terms(offer.title, blacklist) or (
-                        allowlist and not matches_source_terms(offer.title, allowlist)
-                    ):
+                    if not self.passes_source_terms(source_chat, offer):
                         await self._record_discard(
                             self._destination_chat_ids, "source_terms"
                         )

@@ -20,6 +20,8 @@ from backend.worker.telegram_reader import TelegramSourceReader
 from backend.worker.website_rotation import website_monitor_loop
 from backend.worker.whatsapp_status import whatsapp_status_loop
 from backend.worker.x_offers import x_offers_loop
+from backend.worker.whatsapp_source import whatsapp_source_loop
+from backend.app.models.whatsapp_source import WhatsAppSource
 from offers_bot.message_context import source_timestamp, promotion_context
 
 LOGGER = logging.getLogger(__name__)
@@ -51,6 +53,7 @@ class WorkerService:
         x_task = asyncio.create_task(x_offers_loop())
         status_task = asyncio.create_task(whatsapp_status_loop())
         shopee_task = asyncio.create_task(self._shopee_loop())
+        whatsapp_task = asyncio.create_task(whatsapp_source_loop())
         try:
             await reader.listen(self._receive_message)
         finally:
@@ -60,6 +63,7 @@ class WorkerService:
             x_task.cancel()
             status_task.cancel()
             shopee_task.cancel()
+            whatsapp_task.cancel()
             await asyncio.gather(
                 sync_task,
                 cleanup_task,
@@ -67,6 +71,7 @@ class WorkerService:
                 x_task,
                 status_task,
                 shopee_task,
+                whatsapp_task,
                 return_exceptions=True,
             )
 
@@ -173,6 +178,9 @@ class WorkerService:
             if self._reader:
                 await self._reader.refresh_sources(self._source_catalog)
             candidate_user_ids = await self._get_candidate_user_ids(db)
+            comparison_users = set(
+                (await db.scalars(select(WhatsAppSource.user_id).distinct())).all()
+            )
             next_bots: dict[int, UserBotInstance] = {}
             for user_id in candidate_user_ids:
                 from backend.worker.posting_queue import QueuePoster
@@ -185,7 +193,12 @@ class WorkerService:
                 except Exception:
                     LOGGER.exception("Failed to configure bot for user %s", user_id)
                     continue
-                if bot.active or bot.shopee_source_active:
+                bot.whatsapp_comparison = user_id in comparison_users
+                if (
+                    bot.active
+                    or bot.shopee_source_active
+                    or (bot.whatsapp_comparison and bot.source_chats)
+                ):
                     next_bots[user_id] = bot
                 else:
                     LOGGER.info(

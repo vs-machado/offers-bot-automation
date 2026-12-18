@@ -23,6 +23,7 @@ from backend.app.core.offer_categories import accepts_category
 from backend.app.core.shopee_debug import debug_mode_enabled
 from backend.app.core.shopee_source import SOURCE_ID as SHOPEE_SOURCE_ID
 from backend.app.core.whatsapp import WahaClient
+from backend.app.core.whatsapp_source import allows_automatic_delivery
 from backend.app.schemas.whatsapp_policy import promotion_ttl
 from backend.app.schemas.whatsapp_status import STATUS_CHAT, StatusSettings
 from backend.worker.status_image_edits import offer_card, ImageEditError, purge_edits
@@ -71,6 +72,9 @@ def _eligible(conn, user_id, settings, offer):
             offer["source_group_url"] != SHOPEE_SOURCE_ID
             or not debug_mode_enabled(conn, user_id)
         )
+        and allows_automatic_delivery(
+            conn, user_id, offer["source_group_url"], STATUS_CHAT
+        )
         and (
             not offer["is_gaming"]
             or accepts_gaming(
@@ -108,7 +112,7 @@ def capture_candidate(
     if source + timedelta(seconds=promotion_ttl()) <= now + SEND_BUDGET:
         return
     media = None
-    # Only the Telegram reader's source media may be a local file; provider URLs never are.
+    # Telegram and WhatsApp readers can pass a local image; provider URLs never are local.
     if (
         source_image
         and context.get("source_group_url") != SHOPEE_SOURCE_ID

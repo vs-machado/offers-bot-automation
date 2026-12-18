@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth-session";
 import {
   getDeliveryHistory,
   getDestinations,
+  getLiveWhatsAppSources,
   getUserConfigs,
 } from "@/features/dashboard/api/dashboard-server";
 import { PublicationHistory } from "@/features/dashboard/components/PublicationHistory";
@@ -16,10 +17,11 @@ export async function Dashboard() {
   const session = await getSession();
   if (!session) redirect("/");
 
-  const [destinations, configs, deliveryHistory] = await Promise.all([
+  const [destinations, configs, deliveryHistory, whatsappSourceCount] = await Promise.all([
     getDestinations(session.sessionToken),
     getUserConfigs(session.sessionToken),
     getDeliveryHistory(session.sessionToken),
+    getLiveWhatsAppSources(session.sessionToken),
   ]);
   const enabledDestinations = destinations.filter(
     (destination) => destination.enabled,
@@ -37,7 +39,7 @@ export async function Dashboard() {
   const hasShopeeSource = configs.some(
     (config) => config.config_type === "shopee_source" && config.config_data?.enabled === true && config.config_data.debug_mode !== true,
   ) && configs.some((config) => config.config_type === "shopee");
-  const sourceCount = (Array.isArray(sourceChats) ? sourceChats.length : 0) + Number(hasShopeeSource);
+  const sourceCount = (Array.isArray(sourceChats) ? sourceChats.length : 0) + Number(hasShopeeSource) + whatsappSourceCount;
   const setupSteps = [
     {
       title: "Escolha onde publicar",
@@ -56,7 +58,7 @@ export async function Dashboard() {
     {
       title: "Selecione as origens",
       description:
-        "Escolha grupos do catálogo ou ative a fonte oficial da Shopee.",
+        "Escolha grupos do Telegram ou WhatsApp, ou ative a fonte oficial da Shopee.",
       complete: sourceCount > 0,
       icon: Radio,
     },
