@@ -106,7 +106,9 @@ def preview_image(payload: dict) -> str | None:
     try:
         if isinstance(value, list) and len(value) <= MAX_PREVIEW_BYTES:
             image = bytes(value)
-        elif isinstance(value, str) and len(value) <= 4 * ((MAX_PREVIEW_BYTES + 2) // 3):
+        elif isinstance(value, str) and len(value) <= 4 * (
+            (MAX_PREVIEW_BYTES + 2) // 3
+        ):
             image = base64.b64decode(value, validate=True)
         else:
             return None
