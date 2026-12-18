@@ -65,14 +65,22 @@ class WhatsAppSourceTests(IsolatedAsyncioTestCase):
             self.source,
             Mock(id=1, is_default=True),
         )
+
     async def test_incoming_link_thumbnail_is_queued_without_attachment(self):
         await record_event(
             self.db,
             event(
                 self.now,
-                _data={"message": {"extendedTextMessage": {
-                    "jpegThumbnail": {"type": "Buffer", "data": [255, 216, 255, 217]},
-                }}},
+                _data={
+                    "message": {
+                        "extendedTextMessage": {
+                            "jpegThumbnail": {
+                                "type": "Buffer",
+                                "data": [255, 216, 255, 217],
+                            },
+                        }
+                    }
+                },
             ),
             self.now,
         )
@@ -81,7 +89,6 @@ class WhatsAppSourceTests(IsolatedAsyncioTestCase):
             statement.compile().params["media_path"],
             "data:image/jpeg;base64,/9j/2Q==",
         )
-
 
     async def test_incoming_offer_is_queued_with_conflict_handling(self):
         await record_event(self.db, event(self.now), self.now)
