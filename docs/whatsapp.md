@@ -1,5 +1,7 @@
 # WhatsApp and WAHA
 
+To collect offers from WhatsApp groups, see [WhatsApp as an offer source](whatsapp-implementation.md#whatsapp-as-an-offer-source).
+
 [Documentation index](README.md)
 
 ## Overview

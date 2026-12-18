@@ -3,6 +3,7 @@
 import base64
 from datetime import datetime, timezone
 from typing import Literal
+from uuid import uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -28,6 +29,7 @@ from backend.app.core.status_image_config import (
     image_config,
     valid_api_key,
 )
+from backend.app.models.whatsapp_source import WhatsAppSource
 from backend.app.models.whatsapp_policy import (
     WhatsAppDeliveryPolicy,
     WhatsAppDeliveryState,
@@ -606,6 +608,19 @@ async def disconnect(
         .where(*connection_destinations(user.id, connection))
         .values(enabled=False)
     )
+    if connection:
+        await db.execute(
+            update(WhatsAppSource)
+            .where(
+                WhatsAppSource.user_id == user.id,
+                WhatsAppSource.connection_id == connection.id,
+            )
+            .values(
+                mode="debug",
+                revision=uuid4().hex,
+                enabled_at=datetime.now(timezone.utc),
+            )
+        )
     await db.commit()
     await lock_connection_lifecycle(db, user.id)
     try:

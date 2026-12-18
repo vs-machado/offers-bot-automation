@@ -6,6 +6,7 @@ from backend.app.api.v1.endpoints import (
     users,
     whatsapp,
     whatsapp_management,
+    whatsapp_source,
     whatsapp_website,
     whatsapp_entry,
     x_buffer,
@@ -40,6 +41,7 @@ app.include_router(admin.router, prefix="/admin", tags=["Administration"])
 app.include_router(x_buffer.router, prefix="/admin", tags=["Administration"])
 app.include_router(whatsapp.router)
 app.include_router(whatsapp_management.router)
+app.include_router(whatsapp_source.router)
 app.include_router(whatsapp_website.router)
 app.include_router(whatsapp_entry.router)
 app.include_router(storefront_media.router)

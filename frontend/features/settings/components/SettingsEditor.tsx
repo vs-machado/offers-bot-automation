@@ -10,6 +10,7 @@ import { WhatsAppSettings } from "@/features/settings/components/WhatsAppSetting
 import { ProviderSettings } from "@/features/settings/components/ProviderSettings";
 import { SourceTermsEditor } from "@/features/settings/components/SourceTermsEditor";
 import { ShopeeSourceSettings } from "@/features/settings/components/ShopeeSourceSettings";
+import { WhatsAppSourceSettings } from "@/features/settings/components/WhatsAppSourceSettings";
 import { useSettings } from "@/features/settings/hooks/use-settings";
 import type { SettingsData, SettingsSection } from "@/features/settings/types";
 import { affiliateProviders } from "@/lib/affiliate-providers";
@@ -71,6 +72,7 @@ export function SettingsEditor({
           <Tabs.List aria-label="Origens de ofertas" className="flex flex-wrap gap-1 border-b pb-2">
             <Tabs.Tab value="telegram" className={sourceTabClassName}>Telegram</Tabs.Tab>
             <Tabs.Tab value="shopee" className={sourceTabClassName}>Shopee</Tabs.Tab>
+            <Tabs.Tab value="whatsapp" className={sourceTabClassName}>WhatsApp</Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel value="telegram" keepMounted>
             <Card id="sources" className="gap-0 overflow-hidden py-0">
@@ -131,6 +133,9 @@ export function SettingsEditor({
               hasCredentials={settings.configs.some(({ config_type }) => config_type === "shopee")}
               isVisible={source === "shopee"}
             />
+          </Tabs.Panel>
+          <Tabs.Panel value="whatsapp">
+            <WhatsAppSourceSettings />
           </Tabs.Panel>
         </Tabs.Root>
       ) : null}

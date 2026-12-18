@@ -46,6 +46,14 @@ consume the production deduplication window, and requires migration
 `0030_shopee_debug_runs`. Pending official-feed jobs processed while debug is
 enabled are cancelled; sends already in progress cannot be recalled.
 
+In **Origens de ofertas → WhatsApp**, select a connected account and a group
+that permits collection. Each saved group has its own word filters and mode.
+**Coletar sem publicar (debug)** shows the last 50 source decisions, including
+matches observed on Telegram within 30 minutes. **Coletar e publicar** uses the
+same affiliate and destination rules as Telegram. WhatsApp-origin offers never
+send back to a configured WhatsApp source group. Private chats, the account's
+own messages, and older history are ignored. Removing a group deletes its feed.
+
 ## Stores and credentials
 
 At `/settings/affiliates`, add or update Amazon, Mercado Livre, Shopee,

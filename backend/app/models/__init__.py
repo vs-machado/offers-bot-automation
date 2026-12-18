@@ -9,6 +9,7 @@ def load_models() -> None:
         "worker",
         "whatsapp_policy",
         "whatsapp_connection",
+        "whatsapp_source",
         "whatsapp_website",
         "whatsapp_status",
     ):

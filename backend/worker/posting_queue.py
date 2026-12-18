@@ -21,6 +21,7 @@ from backend.app.core.delivery_dedup import has_recent_delivery
 from backend.app.core.offer_categories import accepts_category
 from backend.app.core.shopee_debug import debug_mode_enabled
 from backend.app.core.shopee_source import SOURCE_ID as SHOPEE_SOURCE_ID
+from backend.app.core.whatsapp_source import allows_automatic_delivery
 from backend.app.core.gaming_policy import (
     accepts_gaming,
     is_gaming_offer,
@@ -453,6 +454,15 @@ def post_promotion(
             debug_enabled = debug_mode_enabled(conn, user_id)
         if debug_enabled:
             update_status(identity, "cancelled", "shopee_debug_mode", pending_only=True)
+            return
+    source = audit[6] if len(audit) > 6 else None
+    if isinstance(source, str) and source.startswith("wa:") and not manual:
+        with connect() as conn:
+            active = allows_automatic_delivery(conn, user_id, source, chat_id)
+        if not active:
+            update_status(
+                identity, "cancelled", "whatsapp_source_changed", pending_only=True
+            )
             return
     # Older broker jobs lack classification metadata; use their persisted title.
     if len(audit) >= 5 and is_gaming_offer(audit[3] or ""):
