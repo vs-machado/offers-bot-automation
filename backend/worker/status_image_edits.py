@@ -1,4 +1,4 @@
-"""Compose Status art via direct OpenAI edits and record each billable attempt."""
+"""Compose Status art through the authenticated host image service."""
 
 import asyncio
 import base64
@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from io import BytesIO
 import json
+import os
 
-import anyio
 import httpx
 from PIL import Image, ImageOps
 
@@ -15,10 +15,8 @@ from backend.app.core.db.sync import connect
 from backend.app.core.status_image_config import CONFIG_TYPE, DAILY_LIMIT, image_config
 from backend.worker.status_image import MAX_INPUT, TEMPLATE_PATH, download_image
 
-MODEL = "gpt-image-2"
 SIZE = (864, 1536)
-IMAGE_TIMEOUT = 95
-MAX_REPLY = 7 * 1024 * 1024
+IMAGE_TIMEOUT = 240
 
 
 class ImageEditError(Exception):
@@ -40,9 +38,9 @@ def _owner_key(conn, user_id, automatic):
     if not config or (automatic and config.get("allow_automatic") is not True):
         raise ImageEditError(
             409,
-            "Configure uma chave da API OpenAI e autorize as cobranças nas configurações de Status.",
+            "Ative a geração de imagens nas configurações de Status.",
         )
-    return config["api_key"]
+    return config
 
 
 def _lookup(conn, user_id, identity, now):
@@ -78,7 +76,7 @@ def _claim(user_id, identity, automatic, earliest_expiry, check):
     """Serialize owner opt-in, admission, and quota before any external write."""
     with connect() as conn:
         conn.execute("SELECT id FROM users WHERE id=%s FOR UPDATE", (user_id,))
-        api_key = _owner_key(conn, user_id, automatic)
+        _owner_key(conn, user_id, automatic)
         now = _now()
         row = _lookup(conn, user_id, identity, now)
         if row is not None:
@@ -114,7 +112,7 @@ def _claim(user_id, identity, automatic, earliest_expiry, check):
         # An expired marker can remain for accounting and must not be replayed.
         if not _lookup(conn, user_id, identity, now):
             raise ImageEditError(409, "Esta tentativa de geração expirou.")
-        return None, api_key
+        return None, True
 
 
 def purge_edits(conn):
@@ -178,78 +176,52 @@ def _prompt(offer):
     )
 
 
-async def request_edit(api_key, template, photo, prompt, *, transport=None):
-    """Make one bounded multipart edit; accept only a native portrait JPEG."""
-    payload = {
-        "model": MODEL,
-        "prompt": prompt,
-        "size": f"{SIZE[0]}x{SIZE[1]}",
-        "n": "1",
-        "quality": "medium",
-        "output_format": "jpeg",
-        "output_compression": "85",
-    }
-    files = [
-        ("image[]", ("background.png", template, "image/png")),
-        ("image[]", ("product.png", photo, "image/png")),
-    ]
+async def _local_edit(template, photo, prompt):
+    """Send one edit to the authenticated local service without retrying."""
+    socket = os.environ.get("STATUS_IMAGE_SERVICE_SOCKET", "")
+    token_file = os.environ.get("STATUS_IMAGE_SERVICE_TOKEN_FILE", "")
+    if not socket.startswith("/") or not token_file.startswith("/"):
+        raise ImageEditError(503, "Serviço local de imagens não configurado.")
     try:
-        with anyio.fail_after(IMAGE_TIMEOUT):
-            async with httpx.AsyncClient(
-                timeout=httpx.Timeout(IMAGE_TIMEOUT, connect=5),
-                trust_env=False,
-                follow_redirects=False,
-                transport=transport,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Accept-Encoding": "identity",
+        with open(token_file, encoding="utf-8") as stream:
+            token = stream.read(4097).strip()
+        if not 32 <= len(token) <= 4096 or not token.isascii():
+            raise ValueError
+        async with httpx.AsyncClient(
+            transport=httpx.AsyncHTTPTransport(uds=socket),
+            timeout=httpx.Timeout(IMAGE_TIMEOUT + 20, connect=3),
+            trust_env=False,
+        ) as client:
+            async with client.stream(
+                "POST",
+                "http://localhost/edit",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "template": base64.b64encode(template).decode("ascii"),
+                    "photo": base64.b64encode(photo).decode("ascii"),
+                    "prompt": prompt,
                 },
-            ) as client:
-                async with client.stream(
-                    "POST",
-                    "https://api.openai.com/v1/images/edits",
-                    data=payload,
-                    files=files,
-                ) as response:
-                    if response.status_code in (401, 403):
-                        raise ImageEditError(
-                            409,
-                            "OpenAI recusou a chave ou o acesso ao modelo de imagens.",
-                        )
-                    if response.status_code == 429:
-                        raise ImageEditError(
-                            429,
-                            "OpenAI recusou a geração por limite ou saldo da conta.",
-                        )
-                    if (
-                        not response.is_success
-                        or response.headers.get("content-encoding", "identity").lower()
-                        != "identity"
-                    ):
+            ) as response:
+                if response.status_code != 200:
+                    raise ValueError
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if len(body) + len(chunk) > MAX_INPUT:
                         raise ValueError
-                    body = bytearray()
-                    async for chunk in response.aiter_raw(chunk_size=64 * 1024):
-                        if len(body) + len(chunk) > MAX_REPLY:
-                            raise ValueError
-                        body.extend(chunk)
-        card = base64.b64decode(json.loads(body)["data"][0]["b64_json"], validate=True)
+                    body.extend(chunk)
+                card = bytes(body)
         await asyncio.to_thread(_verify_card, card)
         return card
     except (
-        TimeoutError,
-        httpx.HTTPError,
-        RecursionError,
-        ValueError,
-        KeyError,
-        IndexError,
-        TypeError,
         OSError,
+        ValueError,
+        httpx.HTTPError,
         SyntaxError,
         Image.DecompressionBombError,
     ):
         raise ImageEditError(
             502,
-            "A OpenAI não retornou uma imagem válida a tempo. Não haverá nova tentativa automática.",
+            "Serviço local de imagens indisponível ou resposta inválida. Não haverá nova tentativa automática.",
         ) from None
 
 
@@ -295,7 +267,7 @@ async def offer_card(
             pass
     if not photo:
         raise ImageEditError(422, "A oferta não tem uma imagem de produto compatível.")
-    card, api_key = await asyncio.to_thread(
+    card, _ = await asyncio.to_thread(
         _claim,
         user_id,
         identity,
@@ -305,7 +277,7 @@ async def offer_card(
     )
     if card:
         return card
-    card = await request_edit(api_key, template, photo, prompt)
+    card = await _local_edit(template, photo, prompt)
     if not await asyncio.to_thread(_save, user_id, identity, card):
         raise ImageEditError(409, "A oferta expirou durante a geração.")
     return card

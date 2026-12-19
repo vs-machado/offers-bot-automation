@@ -65,18 +65,17 @@ export function WhatsAppStatusFeed({ connections }: { connections: WhatsAppConne
       const values=new FormData(form);
       setIsBusy(true);
       try {
-        const art=await saveStatusArt(String(values.get("key")||""),values.has("accept"),values.has("auto"));
+        const art=await saveStatusArt(values.has("accept"),values.has("auto"));
         form.reset();
         setData({...data,art});
-        setMessage({error:false,text:art.configured?"Preferências de imagem salvas.":"Geração desativada e chave removida."});
+        setMessage({error:false,text:art.configured?"Preferências de imagem salvas.":"Geração desativada."});
       } catch(error){setMessage({error:true,text:error instanceof Error?error.message:"Erro ao salvar."});}
       finally {setIsBusy(false);}
     }}>
-      <strong>Arte por GPT · {data.art?.configured?"Chave salva":"Desativada"}</strong>
-      <p>A foto, descrição, preço e cupom vão para a OpenAI. Até 10 gerações por dia, incluindo prévias. A IA pode errar valores. Desmarque a autorização e salve para remover a chave.</p>
-      <Input aria-label="Chave da API OpenAI" name="key" type="password" autoComplete="off" placeholder={data.art?.configured?"Deixe vazio para manter a chave":"Chave da API OpenAI"} />
-      <label className="block"><input type="checkbox" name="accept" defaultChecked={data.art?.configured}/> Autorizo a cobrança das imagens na minha conta OpenAI</label>
-      <label className="block"><input type="checkbox" name="auto" defaultChecked={data.art?.automatic}/> Permitir também geração automática paga sem revisão</label>
+      <strong>Arte por GPT · {data.art?.configured?"Ativada":"Desativada"}</strong>
+      <p>A foto, descrição, preço e cupom são enviados ao Codex usando a sessão ChatGPT configurada no host. Até 10 tentativas por dia, incluindo prévias. A IA pode errar valores.</p>
+      <label className="block"><input type="checkbox" name="accept" defaultChecked={data.art?.configured}/> Ativar geração de imagens</label>
+      <label className="block"><input type="checkbox" name="auto" defaultChecked={data.art?.automatic}/> Permitir também geração automática sem revisão</label>
       <Button type="submit" disabled={isBusy}>Salvar preferências de imagem</Button>
     </form>}
     {draft ? <form onSubmit={(event) => void save(event)}>
