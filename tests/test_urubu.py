@@ -37,6 +37,8 @@ class UrubuTests(TestCase):
                 "Kit Elseve L'Oréal Paris: Creme de Tratamento Colágeno Lifter + Óleo Extraordinário\nDE 98 | POR 49,42",
             ),
             ("🥇 A HORA É AGORA", "Kit de café"),
+            ("🥉 NUM DURA 1 DIA AQUI EM CASA", "Pasta de Amendoim 600g"),
+            ("🥈 JÁ PEDIRAM ISSO 3 VEZES", "Cafeteira elétrica"),
             ("*🔥 olha essa*", "Pack Colgate"),
         ]:
             tail = (
@@ -53,6 +55,9 @@ class UrubuTests(TestCase):
             "🎟️ CUPOM MELILI\n\nMercado Livre",
             "🔥 Pack Colgate\n\npor 39,41 à vista",
             "🥇 Shampoo 500ml\n\nKit com refil",
+            "🥇 Kit com 3 refis\n\nCafé torrado",
+            "🥈 12 Refil Vanish\n\nSabão em pó",
+            "🥇 25% OFF\n\nKit com refil",
             "🔥 Pack Colgate\n\n💡selecione Programe e Poupe",
             "🔥 https://example.org\n\nKit com refil",
             "🔥 Pack Colgate\nKit com refil",

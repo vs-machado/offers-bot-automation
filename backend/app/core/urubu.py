@@ -17,6 +17,14 @@ _PRICE = re.compile(
 )
 
 
+_PRODUCT_QUANTITY = re.compile(
+    r"\b\d+(?:[.,]\d+)?\s*(?:mg|g|kg|ml|l|mm|cm|m|unidades?|peças?|pol(?:egadas?)?)\b"
+    r"|\b\d+\s*[x×]\s*\d+"
+    r"|\b(?:kit|pack|pacote|caixa|leve|pague|com)\s+(?:de\s+)?\d+\b",
+    re.I,
+)
+
+
 def clean_caption(group: str, body: str) -> str:
     """Drop an isolated emoji teaser only when a product line follows."""
     if group != GROUP:
@@ -29,7 +37,8 @@ def clean_caption(group: str, body: str) -> str:
         "\n" in intro
         or not _EMOJI.match(intro.lstrip("*_~"))
         or _DETAILS.search(intro)
-        or re.search(r"\d", intro)
+        or _PRODUCT_QUANTITY.search(intro)
+        or re.match(r"^\s*\d", _EMOJI.sub("", intro).strip("*_~ "))
     ):
         return body
     title = rest.lstrip().partition("\n")[0].strip("*_~ \r")
