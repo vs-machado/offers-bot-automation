@@ -1,0 +1,50 @@
+from unittest import TestCase
+
+from backend.app.core.urubu import GROUP, clean_caption
+
+
+class UrubuTests(TestCase):
+    def test_teasers(self):
+        for intro, title in [
+            (
+                "🥉 DIGA ADEUS PRA AQUELA MANCHA DE MOSTARDA",
+                "12 Refil Vanish White Tira Manchas Líquido 500ml",
+            ),
+            (
+                "🥉 CHEGA DE SEGUIDOR BAFUDO",
+                "Pack Colgate Total Original Mint Creme Dental, 6x90g",
+            ),
+            (
+                "🥉 FACILMENTE O MELHOR SABOR DE MONSTER",
+                "Energético Monster Ultra Lata 473ml - 6 Unidades",
+            ),
+            (
+                "🥉 UMAS GOTINHAS PRA DAR UM JEITO NAS MADEIXAS",
+                "Argan Óleo Reparador 50ml Lola Cosmetics",
+            ),
+            (
+                "🥈 VAMO CUIDAR DESSE BELINHO",
+                "Kit Elseve L'Oréal Paris: Creme de Tratamento Colágeno Lifter + Óleo Extraordinário\nDE 98 | POR 49,42",
+            ),
+            ("🥇 A HORA É AGORA", "Kit de café"),
+            ("*🔥 olha essa*", "Pack Colgate"),
+        ]:
+            tail = (
+                title
+                + "\n\n🎟️ Resgate o cupom de 25% OFF:\nhttps://example.org/coupon\n\nCompre aqui:\nhttps://example.org/item"
+            )
+            raw = intro + "\r\n\r\n" + tail
+            self.assertEqual(clean_caption(GROUP, raw), tail)
+            self.assertEqual(clean_caption("123@g.us", raw), raw)
+
+    def test_keep(self):
+        for raw in [
+            "SAIU CUPOM NO MERCADO LIVRE\n\n10% OFF acima de R$ 89, limite R$ 40 em Lojas Oficiais\n🎟️ Cupom : MELILI\n\nResgate aqui:\nhttps://example.org/redeem",
+            "🎟️ CUPOM MELILI\n\nMercado Livre",
+            "🔥 Pack Colgate\n\npor 39,41 à vista",
+            "🥇 Shampoo 500ml\n\nKit com refil",
+            "🔥 Pack Colgate\n\n💡selecione Programe e Poupe",
+            "🔥 https://example.org\n\nKit com refil",
+            "🔥 Pack Colgate\nKit com refil",
+        ]:
+            self.assertEqual(clean_caption(GROUP, raw), raw)
