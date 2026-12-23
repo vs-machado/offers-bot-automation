@@ -67,3 +67,13 @@ async def expand_products(group: str, body: str) -> str:
             except httpx.HTTPError:
                 continue
     return tokens.sub(lambda m: replacements.get(m[0], m[0]), body)
+
+
+def preserve_title(group: str, body: str, title: str | None) -> str | None:
+    """Restore a dropped leading number when the rest of the title matches exactly."""
+    if group == GROUP and title:
+        first = body.lstrip().partition("\n")[0].strip("*_~ \r")
+        match = re.fullmatch(r"[1-9]\d{0,2}\s+(.+)", first)
+        if match and match[1].casefold() == title.casefold():
+            return first
+    return title

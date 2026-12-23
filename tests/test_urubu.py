@@ -3,10 +3,17 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 from unittest import TestCase
 
-from backend.app.core.urubu import GROUP, clean_caption, expand_products
+from backend.app.core.urubu import GROUP, clean_caption, expand_products, preserve_title
 
 
 class UrubuTests(TestCase):
+    def test_quantity(self):
+        body = "12 Refil Vanish White 500ml\n\npor 61,52"
+        title = "Refil Vanish White 500ml"
+        self.assertEqual(preserve_title(GROUP, body, title), "12 " + title)
+        self.assertEqual(preserve_title("other", body, title), title)
+        self.assertEqual(preserve_title(GROUP, body, "Vanish"), "Vanish")
+
     def test_teasers(self):
         for intro, title in [
             (
