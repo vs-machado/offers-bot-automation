@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import logging
 from pathlib import Path
@@ -12,7 +13,7 @@ from sqlalchemy import delete, select
 
 from backend.app.core.db.session import AsyncSessionLocal
 from backend.app.core.source_terms import compile_source_terms
-from backend.app.core.urubu import expand_products
+from backend.app.core.urubu import expand_products, preserve_title
 from backend.app.core.whatsapp_connections import client_for
 from backend.app.core.whatsapp_source import HISTORY_LIMIT, PREVIEW_PREFIX, report_for
 from backend.app.models.whatsapp_connection import WhatsAppConnection
@@ -131,6 +132,11 @@ async def process_event(item) -> None:
         try:
             body = await expand_products(group_name, body)
             offers = await bot.parse_source_message(body) if URL_RE.search(body) else []
+            if len(offers) == 1:
+                offer = offers[0]
+                title = preserve_title(group_name, body, offer.title)
+                if title != offer.title:
+                    offers = [replace(offer, title=title)]
             failed = False
         except Exception:
             LOGGER.warning("WhatsApp parser failed for user %s", user_id)
