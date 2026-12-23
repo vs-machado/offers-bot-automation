@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
+from backend.app.core.urubu import clean_caption
 from backend.app.core.whatsapp import GROUP_ID
 from backend.app.core.whatsapp_connections import client_for
 from backend.app.models.whatsapp_connection import WhatsAppConnection
@@ -251,7 +252,7 @@ async def record_event(db, event: object, now: datetime) -> None:
             group_id=group,
             identity=identity,
             revision=source.revision,
-            body=body,
+            body=clean_caption(source.group_name, body),
             media_path=media_path(event["payload"]) or preview_image(event["payload"]),
             received_at=datetime.fromtimestamp(stamp, timezone.utc),
         )
