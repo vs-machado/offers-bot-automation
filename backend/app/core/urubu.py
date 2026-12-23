@@ -2,6 +2,8 @@
 
 import re
 
+import httpx
+
 GROUP = "Urubu das promoções #17"
 _EMOJI = re.compile(
     r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2300-\u23FF\u2B00-\u2BFF]|.\ufe0f"
@@ -40,3 +42,28 @@ def clean_caption(group: str, body: str) -> str:
     ):
         return body
     return rest.lstrip()
+
+
+_SHORT = re.compile(r"https://amzn\.divulgador\.link/[a-zA-Z0-9_-]{1,80}")
+_PRODUCT = re.compile(
+    r"https://(?:www\.)?amazon\.com\.br/dp/([A-Z0-9]{10})/?(?:[?#].*)?"
+)
+
+
+async def expand_products(group: str, body: str) -> str:
+    """Accept direct Amazon Brazil product redirects only, without following them."""
+    if group != GROUP or "amzn.divulgador.link/" not in body:
+        return body
+    tokens = re.compile(r"https?://[^\s<>()]+")
+    urls = dict.fromkeys(url for url in tokens.findall(body) if _SHORT.fullmatch(url))
+    replacements = {}
+    async with httpx.AsyncClient(timeout=4, follow_redirects=False) as client:
+        for url in list(urls)[:5]:
+            try:
+                async with client.stream("GET", url) as response:
+                    product = _PRODUCT.fullmatch(response.headers.get("location", ""))
+                    if response.is_redirect and product:
+                        replacements[url] = "https://www.amazon.com.br/dp/" + product[1]
+            except httpx.HTTPError:
+                continue
+    return tokens.sub(lambda m: replacements.get(m[0], m[0]), body)

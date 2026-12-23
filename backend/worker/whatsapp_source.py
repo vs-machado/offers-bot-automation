@@ -12,6 +12,7 @@ from sqlalchemy import delete, select
 
 from backend.app.core.db.session import AsyncSessionLocal
 from backend.app.core.source_terms import compile_source_terms
+from backend.app.core.urubu import expand_products
 from backend.app.core.whatsapp_connections import client_for
 from backend.app.core.whatsapp_source import HISTORY_LIMIT, PREVIEW_PREFIX, report_for
 from backend.app.models.whatsapp_connection import WhatsAppConnection
@@ -114,6 +115,7 @@ async def process_event(item) -> None:
             if not connection or connection.user_id != user_id:
                 return
             client = client_for(user_id, connection)
+            group_name = source.group_name
             await bot.configure(db)
             bot.set_whatsapp_terms(
                 source_key,
@@ -127,6 +129,7 @@ async def process_event(item) -> None:
                 ).get(source_key, ()),
             )
         try:
+            body = await expand_products(group_name, body)
             offers = await bot.parse_source_message(body) if URL_RE.search(body) else []
             failed = False
         except Exception:
