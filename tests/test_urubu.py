@@ -1,6 +1,9 @@
+import httpx
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
 from unittest import TestCase
 
-from backend.app.core.urubu import GROUP, clean_caption
+from backend.app.core.urubu import GROUP, clean_caption, expand_products
 
 
 class UrubuTests(TestCase):
@@ -48,3 +51,30 @@ class UrubuTests(TestCase):
             "🔥 Pack Colgate\nKit com refil",
         ]:
             self.assertEqual(clean_caption(GROUP, raw), raw)
+
+
+class ProductTests(IsolatedAsyncioTestCase):
+    async def test_direct_product_only(self):
+        short = "https://amzn.divulgador.link/example"
+        dest = "https://www.amazon.com.br/dp/B123456789"
+        calls = []
+
+        def respond(request):
+            calls.append(str(request.url))
+            return httpx.Response(
+                302,
+                headers={
+                    "Location": dest + "?tag=old"
+                    if str(request.url) == short
+                    else "https://example.org"
+                },
+            )
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        with patch("backend.app.core.urubu.httpx.AsyncClient", return_value=client):
+            self.assertEqual(await expand_products("other", short), short)
+            raw = f"{short} {short} {short}2"
+            self.assertEqual(
+                await expand_products(GROUP, raw), f"{dest} {dest} {short}2"
+            )
+        self.assertEqual(calls, [short, short + "2"])
