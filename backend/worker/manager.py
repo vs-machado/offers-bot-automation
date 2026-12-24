@@ -351,13 +351,19 @@ class UserBotInstance:
         offers: list[Offer],
         image: str | None,
         source_groups: set[str],
+        *,
+        image_is_thumbnail: bool = False,
     ) -> None:
         """Route vetted live input through the existing affiliate and destination pipeline."""
         self._destination_chat_ids = tuple(
             chat for chat in self._destination_chat_ids if chat not in source_groups
         )
         await self._process_offers(
-            source, int(identity[:8], 16) & 0x7FFFFFFF, offers, image
+            source,
+            int(identity[:8], 16) & 0x7FFFFFFF,
+            offers,
+            image,
+            source_image_is_thumbnail=image_is_thumbnail,
         )
 
     async def collect_shopee(self) -> None:
@@ -488,6 +494,8 @@ class UserBotInstance:
         message_id: int,
         offers: list[Offer],
         source_image_url: str | None,
+        *,
+        source_image_is_thumbnail: bool = False,
     ) -> None:
         """Share routing, affiliate generation and delivery dedup across input providers."""
         processed_product_keys: set[str] = set()
@@ -576,7 +584,8 @@ class UserBotInstance:
                         affiliate = await asyncio.to_thread(
                             affiliate_client.create_link,
                             offer.url,
-                            resolve_image=not bool(source_image_url),
+                            resolve_image=not source_image_url
+                            or source_image_is_thumbnail,
                         )
                     else:
                         affiliate = await asyncio.to_thread(
@@ -632,6 +641,9 @@ class UserBotInstance:
                         affiliate_client_for_platform=self._affiliate_client_for_platform,
                     )
                     failure_stage = "posting"
+                    preferred_source_image = source_image_url
+                    if source_image_is_thumbnail and affiliate.image_url:
+                        preferred_source_image = None
                     if status_candidate:
                         from backend.worker.whatsapp_status import capture_candidate
 
@@ -642,7 +654,7 @@ class UserBotInstance:
                                 promotion_context.get(),
                                 formatted_text,
                                 source_timestamp.get(),
-                                source_image_url,
+                                preferred_source_image,
                                 affiliate.image_url,
                             )
                         except Exception:
@@ -653,7 +665,7 @@ class UserBotInstance:
                     await self._send_offer_with_image(
                         formatted_text,
                         affiliate.image_url,
-                        source_image_url
+                        preferred_source_image
                         if offer.platform
                         in (
                             PLATFORM_AMAZON,
