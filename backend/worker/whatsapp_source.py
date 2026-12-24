@@ -187,7 +187,14 @@ async def process_event(item) -> None:
                 )
                 # Per-destination deduplication stays in QueuePoster, including offers from Telegram.
                 await bot.process_whatsapp_offers(
-                    source_key, identity, offers, image, source_groups
+                    source_key,
+                    identity,
+                    offers,
+                    image,
+                    source_groups,
+                    image_is_thumbnail=bool(
+                        image and path and path.startswith(PREVIEW_PREFIX)
+                    ),
                 )
         finally:
             source_timestamp.reset(token)

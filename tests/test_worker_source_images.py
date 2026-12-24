@@ -10,10 +10,12 @@ class ShopeeSourceImageTests(unittest.IsolatedAsyncioTestCase):
     async def test_source_photo_reaches_queue_for_live_and_product_offers(self):
         source_photo = "/tmp/source-photo.jpg"
         product_photo = "https://cf.shopee.com.br/file/product-photo"
-        for source_image, affiliate_image, expected in (
-            (source_photo, None, source_photo),
-            (source_photo, product_photo, source_photo),
-            (None, product_photo, product_photo),
+        for source_image, affiliate_image, thumbnail, expected in (
+            (source_photo, None, False, source_photo),
+            (source_photo, None, True, source_photo),
+            (source_photo, product_photo, False, source_photo),
+            (source_photo, product_photo, True, product_photo),
+            (None, product_photo, False, product_photo),
         ):
             with self.subTest(source=source_image, affiliate=affiliate_image):
                 poster = QueuePoster(42)
@@ -49,9 +51,19 @@ class ShopeeSourceImageTests(unittest.IsolatedAsyncioTestCase):
                         new=AsyncMock(return_value="Formatted offer"),
                     ),
                 ):
-                    await bot.process_message(
-                        "source", 123, "Offer", source_image_url=source_image
-                    )
+                    if thumbnail:
+                        await bot.process_whatsapp_offers(
+                            "source",
+                            "0000007b",
+                            [offer],
+                            source_image,
+                            set(),
+                            image_is_thumbnail=True,
+                        )
+                    else:
+                        await bot.process_message(
+                            "source", 123, "Offer", source_image_url=source_image
+                        )
                 self.assertEqual(poster.send_offer.await_count, 2)
                 for destination in bot._destination_chat_ids:
                     poster.send_offer.assert_any_await(
