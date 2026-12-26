@@ -186,15 +186,18 @@ async def process_event(item) -> None:
                     await _image(client, path, directory) if path and matches else None
                 )
                 # Per-destination deduplication stays in QueuePoster, including offers from Telegram.
+                image_options = (
+                    {"image_is_thumbnail": True}
+                    if image and path and path.startswith(PREVIEW_PREFIX)
+                    else {}
+                )
                 await bot.process_whatsapp_offers(
                     source_key,
                     identity,
                     offers,
                     image,
                     source_groups,
-                    image_is_thumbnail=bool(
-                        image and path and path.startswith(PREVIEW_PREFIX)
-                    ),
+                    **image_options,
                 )
         finally:
             source_timestamp.reset(token)
