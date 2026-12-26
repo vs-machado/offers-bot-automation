@@ -94,7 +94,8 @@ def fingerprints(offer) -> list[str]:
 
 
 PREVIEW_PREFIX = "data:image/jpeg;base64,"
-MAX_PREVIEW_BYTES = 64 * 1024
+MAX_PREVIEW_BYTES = 512 * 1024
+PREVIEW_REFERENCE_PREFIX = "whatsapp-preview:"
 
 
 def preview_image(payload: dict) -> str | None:
@@ -118,6 +119,37 @@ def preview_image(payload: dict) -> str | None:
     if len(image) <= MAX_PREVIEW_BYTES and image.startswith(bytes((255, 216, 255))):
         return PREVIEW_PREFIX + base64.b64encode(image).decode("ascii")
     return None
+
+
+def preview_reference(payload: dict) -> str | None:
+    """Keep the original preview reference and the embedded fallback together."""
+    raw = payload.get("_data")
+    message = raw.get("message") if isinstance(raw, dict) else None
+    preview = message.get("extendedTextMessage") if isinstance(message, dict) else None
+    if not isinstance(preview, dict):
+        return None
+    path = preview.get("thumbnailDirectPath")
+    key = preview.get("mediaKey")
+    if isinstance(key, dict) and key.get("type") == "Buffer":
+        key = key.get("data")
+    try:
+        if isinstance(key, list) and len(key) == 32:
+            key = base64.b64encode(bytes(key)).decode("ascii")
+        if (
+            not isinstance(key, str)
+            or len(key) != 44
+            or len(base64.b64decode(key, validate=True)) != 32
+        ):
+            return None
+    except (ValueError, TypeError):
+        return None
+    if (
+        not isinstance(path, str)
+        or not re.fullmatch(r"/[a-zA-Z0-9_?=&.%+/~:-]{1,1000}", path)
+        or path.startswith("//")
+    ):
+        return None
+    return PREVIEW_REFERENCE_PREFIX + json.dumps([path, key, preview_image(payload)])
 
 
 def media_path(payload: dict) -> str | None:
@@ -253,7 +285,9 @@ async def record_event(db, event: object, now: datetime) -> None:
             identity=identity,
             revision=source.revision,
             body=clean_caption(source.group_name, body),
-            media_path=media_path(event["payload"]) or preview_image(event["payload"]),
+            media_path=media_path(event["payload"])
+            or preview_reference(event["payload"])
+            or preview_image(event["payload"]),
             received_at=datetime.fromtimestamp(stamp, timezone.utc),
         )
         .on_conflict_do_nothing()

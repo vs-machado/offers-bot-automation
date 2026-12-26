@@ -1,3 +1,5 @@
+FROM devlikeapro/waha@sha256:1c2fa502d42b62ba10ee9b623a8090469d6baa47b82b8d6ba23b2f9f8e39341e AS whatsapp_media
+
 # Use a imagem oficial do Python que já suporta Playwright ou uma base leve
 FROM python:3.12-slim
 
@@ -27,6 +29,9 @@ RUN apt-get update && apt-get install -y \
     fonts-liberation \
     xdg-utils \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=whatsapp_media /usr/local/bin/node /usr/local/bin/node
+COPY --from=whatsapp_media /app/node_modules /opt/whatsapp-media/node_modules
 
 WORKDIR /app
 
