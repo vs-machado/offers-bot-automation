@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import logging
@@ -15,7 +16,12 @@ from backend.app.core.db.session import AsyncSessionLocal
 from backend.app.core.source_terms import compile_source_terms
 from backend.app.core.urubu import expand_products, preserve_title
 from backend.app.core.whatsapp_connections import client_for
-from backend.app.core.whatsapp_source import HISTORY_LIMIT, PREVIEW_PREFIX, report_for
+from backend.app.core.whatsapp_source import (
+    HISTORY_LIMIT,
+    PREVIEW_PREFIX,
+    PREVIEW_REFERENCE_PREFIX,
+    report_for,
+)
 from backend.app.models.whatsapp_connection import WhatsAppConnection
 from backend.app.models.whatsapp_source import WhatsAppSource, WhatsAppSourceEvent
 from backend.app.schemas.whatsapp_policy import promotion_ttl
@@ -65,8 +71,46 @@ async def claim_event():
         return item
 
 
+async def _original_preview(path: str, key: str, directory: str) -> str | None:
+    """Download a link preview using the same media library as the WAHA engine."""
+    target = Path(directory) / "offer-preview-original.jpg"
+    try:
+        with target.open("wb") as output:
+            process = await asyncio.create_subprocess_exec(
+                "node",
+                "backend/worker/whatsapp_preview.cjs",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=output,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            try:
+                await asyncio.wait_for(
+                    process.communicate(json.dumps([path, key]).encode()), 8
+                )
+            except TimeoutError:
+                process.kill()
+                await process.wait()
+                return None
+        if process.returncode == 0 and target.stat().st_size:
+            return str(target)
+    except OSError:
+        pass
+    return None
+
+
 async def _image(client, path: str, directory: str) -> str | None:
     """Materialize an embedded JPEG or download its WAHA-hosted file."""
+    if path.startswith(PREVIEW_REFERENCE_PREFIX):
+        try:
+            reference, key, fallback = json.loads(
+                path.removeprefix(PREVIEW_REFERENCE_PREFIX)
+            )
+        except (ValueError, TypeError):
+            return None
+        original = await _original_preview(reference, key, directory)
+        if original or not fallback:
+            return original
+        path = fallback
     if path.startswith(PREVIEW_PREFIX):
         try:
             content = base64.b64decode(path.removeprefix(PREVIEW_PREFIX), validate=True)
@@ -186,18 +230,8 @@ async def process_event(item) -> None:
                     await _image(client, path, directory) if path and matches else None
                 )
                 # Per-destination deduplication stays in QueuePoster, including offers from Telegram.
-                image_options = (
-                    {"image_is_thumbnail": True}
-                    if image and path and path.startswith(PREVIEW_PREFIX)
-                    else {}
-                )
                 await bot.process_whatsapp_offers(
-                    source_key,
-                    identity,
-                    offers,
-                    image,
-                    source_groups,
-                    **image_options,
+                    source_key, identity, offers, image, source_groups
                 )
         finally:
             source_timestamp.reset(token)
