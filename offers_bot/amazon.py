@@ -6,7 +6,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import httpx
 
-from .models import AffiliateLink
+from .models import AffiliateLink, ProductUrlResolver
 
 ASIN_RE = re.compile(r"/(?:dp|gp/product)/([A-Z0-9]{10})(?:[/?]|$)", re.IGNORECASE)
 LINK_AMAZON_ASIN_RE = re.compile(r"^/([A-Z0-9]{10})(?:[/?]|$)", re.IGNORECASE)
@@ -17,8 +17,11 @@ class AmazonClient:
         self,
         tag: str,
         client: httpx.Client | None = None,
+        *,
+        product_url_resolver: ProductUrlResolver | None = None,
     ) -> None:
         self._tag = tag.strip()
+        self._product_url_resolver = product_url_resolver
         self._client = client or httpx.Client(
             timeout=25,
             follow_redirects=True,
@@ -37,7 +40,7 @@ class AmazonClient:
     def ready(self) -> bool:
         return bool(self._tag)
 
-    def create_link(self, url: str) -> AffiliateLink:
+    def create_link(self, url: str, *, resolve_image: bool = False) -> AffiliateLink:
         """Expand short links and replace affiliate tracking without SiteStripe.
 
         Preserve destination parameters; reject unresolved or non-Brazilian Amazon
@@ -79,12 +82,22 @@ class AmazonClient:
             if asin
             else f"AMZN:URL:{hashlib.sha256(destination_key.encode()).hexdigest()}"
         )
+        image_url = None
+        if resolve_image and asin and self._product_url_resolver:
+            try:
+                image_url = self._product_url_resolver.get_image(
+                    f"https://www.amazon.com.br/dp/{asin}"
+                )
+            except Exception:
+                # A catalog outage should not prevent using the source thumbnail.
+                pass
         return AffiliateLink(
             short_url=product_url,
             long_url=product_url,
             origin_url=resolved_url,
             raw_text=None,
             product_key=product_key,
+            image_url=image_url,
         )
 
     def _resolve_url(self, url: str) -> str:

@@ -222,6 +222,13 @@ class UserBotInstance:
         )
         self._amazon = AmazonClient(
             tag=str(configs.get("amazon_affiliate_tag", "")),
+            product_url_resolver=(
+                PlaywrightProductResolver(
+                    headless=browser_headless, timeout_ms=browser_timeout
+                )
+                if browser_enabled
+                else None
+            ),
         )
         self._shopee = ShopeeClient(
             app_id=str(configs.get("shopee_app_id", "")),
@@ -586,6 +593,13 @@ class UserBotInstance:
                             offer.url,
                             resolve_image=not source_image_url
                             or source_image_is_thumbnail,
+                        )
+                    elif (
+                        isinstance(affiliate_client, AmazonClient)
+                        and source_image_is_thumbnail
+                    ):
+                        affiliate = await asyncio.to_thread(
+                            affiliate_client.create_link, offer.url, resolve_image=True
                         )
                     else:
                         affiliate = await asyncio.to_thread(
