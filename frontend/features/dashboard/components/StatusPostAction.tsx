@@ -52,7 +52,7 @@ export function StatusPostAction({ deliveryId, onPosted }: { deliveryId: string;
     <section className="space-y-2 rounded-lg border bg-card p-3" aria-label="Status do WhatsApp">
       <p className="text-sm font-medium">Publicar no Status do WhatsApp</p>
       <p className="text-xs/relaxed text-muted-foreground">
-        Envio único para a conta e a audiência salvas nas <Link href="/settings/destinations#whatsapp" className="underline">configurações de Status</Link>. A OpenAI cobra pela geração da prévia. Confira foto, preço e cupom antes de confirmar.
+        Envio único para a conta e a audiência salvas nas <Link href="/settings/destinations#whatsapp" className="underline">configurações de Status</Link>. Confira foto, preço e cupom antes de confirmar.
       </p>
       {preview ? (
         <>

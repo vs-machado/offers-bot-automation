@@ -27,7 +27,6 @@ from backend.app.core.credentials import encrypt_config
 from backend.app.core.status_image_config import (
     CONFIG_TYPE,
     image_config,
-    valid_api_key,
 )
 from backend.app.models.whatsapp_source import WhatsAppSource
 from backend.app.models.whatsapp_policy import (
@@ -298,8 +297,7 @@ async def _status_feed(db: AsyncSession, user_id: int):
 
 class ArtSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    api_key: str = Field(default="", repr=False)
-    accept_charges: StrictBool
+    enabled: StrictBool
     allow_automatic: StrictBool
 
 
@@ -320,23 +318,17 @@ async def save_art(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """Save image generation consent independently of legacy credentials."""
     await lock_connection_lifecycle(db, user.id)
     row = await _art_row(db, user.id)
-    if not body.accept_charges:
+    if not body.enabled:
         await db.execute(
             delete(UserConfig).where(
                 UserConfig.user_id == user.id, UserConfig.config_type == CONFIG_TYPE
             )
         )
     else:
-        key = body.api_key.strip() or image_config(
-            row.config_data if row else None, user.id
-        ).get("api_key")
-        if not valid_api_key(key):
-            raise HTTPException(422, "Informe uma chave válida da API OpenAI.")
-        data = encrypt_config(
-            {**body.model_dump(), "api_key": key}, user.id, CONFIG_TYPE
-        )
+        data = encrypt_config(body.model_dump(), user.id, CONFIG_TYPE)
         if row:
             row.config_data = data
         else:
@@ -345,8 +337,8 @@ async def save_art(
             )
     await db.commit()
     return {
-        "configured": body.accept_charges,
-        "automatic": body.accept_charges and body.allow_automatic,
+        "configured": body.enabled,
+        "automatic": body.enabled and body.allow_automatic,
     }
 
 

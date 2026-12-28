@@ -53,39 +53,13 @@ def mock_card():
 
 
 class ImageAndScheduleTests(unittest.TestCase):
-    def test_edit_request(self):
-        import json
-
-        async def handler(req):
-            self.assertEqual(req.url.path, "/v1/images/edits")
-            self.assertEqual(req.content.count(b'name="image[]"'), 2)
-            for expected in [
-                "background.png",
-                "product.png",
-                "Produto",
-                "R$ 12,00",
-                "OFERTA10",
-                "864x1536",
-            ]:
-                self.assertIn(expected.encode(), req.content)
-            data = json.dumps(
-                {"data": [{"b64_json": base64.b64encode(mock_card()).decode()}]}
-            )
-            return httpx.Response(200, stream=httpx.ByteStream(data.encode()))
-
+    def test_edit_prompt_and_references(self):
         self.assertIsNone(art._reference(b"bogus"))
         self.assertNotIn('"cupom":', art._prompt(dict(title="Teste", price="R$ 5")))
         prompt = art._prompt(dict(title="Produto", price="R$ 12,00", coupon="OFERTA10"))
-        card = asyncio.run(
-            art.request_edit(
-                "test",
-                art._background(),
-                product_image(),
-                prompt,
-                transport=httpx.MockTransport(handler),
-            )
-        )
-        self.assertEqual(card, mock_card())
+        for expected in ("Produto", "R$ 12,00", "OFERTA10"):
+            self.assertIn(expected, prompt)
+        self.assertTrue(art._reference(product_image()))
 
     def test_remote_media_is_limited_to_known_https_endpoints(self):
         self.assertTrue(safe_image_url("https://http2.mlstatic.com/photo.jpg"))
@@ -305,18 +279,15 @@ class StatusAPITests(unittest.TestCase):
             os.environ, CREDENTIALS_ENCRYPTION_KEY=Fernet.generate_key().decode()
         ):
             route = "/users/me/whatsapp/status-art"
-            body = dict(
-                api_key="sk-" + "x" * 30, accept_charges=True, allow_automatic=False
-            )
+            body = dict(enabled=True, allow_automatic=False)
             result = self.client.put(route, headers=self.headers[0], json=body)
             self.assertEqual(result.json(), {"configured": True, "automatic": False})
             for i in range(2):
                 feed = self.client.get(
                     "/users/me/whatsapp/status-feed", headers=self.headers[i]
                 )
-                self.assertNotIn(body["api_key"], feed.text)
                 self.assertEqual(feed.json()["art"]["configured"], i == 0)
-            body["accept_charges"] = False
+            body["enabled"] = False
             self.assertFalse(
                 self.client.put(route, headers=self.headers[0], json=body).json()[
                     "configured"
@@ -400,7 +371,7 @@ class StatusPostgresTests(unittest.TestCase):
             patch.object(art, "connect", self.connection),
             patch.object(art, "_now", lambda: self.now),
             patch.object(art, "_owner_key", return_value="mock"),
-            patch.object(art, "request_edit", self.edit),
+            patch.object(art, "_local_edit", self.edit),
             patch.object(worker, "connect", self.connection),
             patch.object(worker, "_now", lambda: self.now),
             patch.object(manual, "connect", self.connection),
